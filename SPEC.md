@@ -5,8 +5,9 @@ Platform-neutral specification. The reference implementation is `index.html` +
 (run tracking and body measurements are separate modules so no single JS
 file is too large to check in or paste as an artifact). A Muse space or a Claude
 artifact built from this spec must match the behaviour below; where a platform
-offers a native capability (Muse: Apple Health sync and sandbox database;
-Claude: artifact persistent storage and in-artifact AI analysis), use it
+offers a native capability (Muse: Apple Health sync, sandbox database and
+the Muse-exclusive meal photo snap; Claude: artifact persistent storage and
+in-artifact AI analysis), use it
 without changing the user-visible rules.
 
 ## Privacy rules (non-negotiable)
@@ -25,6 +26,11 @@ without changing the user-visible rules.
   Unticked = no measurement or weight values anywhere in the summary.
 - Nutrition and glycemic-load figures are rough estimates, labelled as such;
   never present them as medical measurements or advice.
+- **Meal photos (Muse-exclusive, see below)** are stored only in the
+  individual user's own Muse sandbox. A photo is never sent to the buddy
+  (WhatsApp/email), included in a summary/export, or shared anywhere unless
+  the user explicitly opts in for that photo/send; the default is never.
+  The user can delete a saved meal photo at any time.
 
 ## Daily checklist
 
@@ -106,6 +112,41 @@ count the chutney/sabzi; the roti counter adds the roti itself — jowar at
 lunch, akki at dinner, wheat elsewhere; katoris count as coconut chutney).
 Air-fried veggies ticked counts one serving of "Air fried vegetables" in
 lunch nutrition, without double-counting if that dish is also logged manually.
+
+## Meal photo snap (Muse-exclusive)
+
+**📷 Snap meal** is a **Muse-exclusive** feature. Every meal card
+(Breakfast, Midday snack, Lunch, Evening snack, Dinner) shows a
+"📷 Snap meal · Muse exclusive" button. What it does depends on the target:
+
+- **Muse copy (the real feature):** tapping it lets the user snap a photo
+  with the phone camera or upload an existing photo for that meal. Muse's
+  vision identifies the dishes and estimates portions, matches each item to
+  the dish database (aliases included; unmatched items become suggested
+  custom dishes), and presents the result for review. **Nothing is saved
+  until the user confirms** — they can edit dishes, quantities/servings,
+  add missed items and remove wrong ones first. Confirmed items are logged
+  as ordinary meal dishes, so scoring, nutrition, Analyse and summaries
+  treat them exactly like manually logged food. Identified dishes, portions
+  and all nutrition/glycemic figures are **rough estimates**, labelled as
+  such; low-confidence identifications are flagged for the user to check
+  rather than silently logged. If identification fails (blurry photo, no
+  food recognised, vision unavailable), say so plainly and fall back to
+  dish search / quick chips — never invent dishes.
+- **Claude artifact / plain browser (reference implementation):** photo AI
+  is **not** implemented. The button is an explanatory placeholder only:
+  tapping it explains that snap-a-meal is exclusive to Muse, that opening
+  their Muse copy lets them snap/upload a photo and auto-log after
+  confirming, and that in this copy the meal is logged with search or quick
+  chips. No camera capture, upload or image analysis is offered there.
+
+Photo handling (Muse): the photo is stored only in the user's own Muse
+sandbox, attached to that meal/day so they can review what they ate. It is
+**never sent to the buddy** and never included in WhatsApp/email summaries
+or exports unless the user explicitly opts in for that specific send
+(default: never; no standing consent carries over). The user can view and
+**delete** a saved meal photo at any time; deleting the photo does not
+delete the logged dishes. Erase-all removes photos too.
 
 ## Dish database
 
@@ -344,7 +385,7 @@ calf raises and eye-blinking `x/target times`; supplements; steps; soaked
 nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
 no measurement values at all); run distance/time/pace **only if the
-separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; final line
+separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (Muse-exclusive snap photos stay in the user's sandbox unless the user explicitly opts in for that specific send); final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the buddy email
@@ -407,7 +448,9 @@ JSON blob (`{ version, settings, entries }`) under a single key:
 2. **Muse:** the space's sandbox database (fullstack) — same blob shape or
    equivalent tables, plus Apple Health steps/weight auto-fill with source/
    date shown, manual entry always available, manual edits never silently
-   overwritten.
+   overwritten. Meal photos from the Muse-exclusive snap feature also live
+   only in this sandbox (attached to meal/day, user-deletable, erased by
+   erase-all); they are not part of the shared blob shape other targets use.
 3. **Browser fallback:** `localStorage`; in-memory as last resort.
 
 Legacy data (old sautéed-vegetables lunch gate, earlier local-storage key)
