@@ -92,6 +92,28 @@ Nutrition figures are rough estimates for a typical serving — tracking aids,
 not medical advice. Glycemic-load/insulin curves are food-based estimates, not
 measurements.
 
+## Put it on your Home Screen
+
+One tap from your phone's Home Screen to today's checklist:
+
+**Muse (iPhone):** add a Muse **Space widget**.
+
+1. Long-press an empty spot on the Home Screen, tap **Edit**, then
+   **Add Widget**.
+2. Search for **Muse** and add the **Space** widget.
+3. Long-press the widget, tap **Edit Widget**, and pick
+   **Daily Accountability Tracker**.
+
+The widget shows today at a glance — progress %, goals done out of 9,
+streak, next item and steps vs goal — and tapping it opens the tracker in
+Muse. **Android:** long-press the home screen → **Widgets** → **Muse** →
+add the Space widget and pick the tracker the same way.
+
+**Claude:** open your artifact link in the browser, tap **Share** →
+**Add to Home Screen**. That pins a shortcut icon; tapping it opens the
+tracker. (Claude has no live widget, so the icon is a shortcut rather than
+a glanceable summary.)
+
 ## Repo layout
 
 | Path | What it is |
