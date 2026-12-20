@@ -9,6 +9,7 @@ import { DISHES, DISH_BY_NAME, dishNutrition } from "./dishes.js";
 // ------------------------------------------------------------------ state
 const DEFAULT_SETTINGS = {
   coachWhatsapp: "", coachEmail: "", customDishes: [], onboarded: false,
+  milestoneNotifications: true, // Muse reads this to offer milestone check-ins
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
 let settings = structuredClone(DEFAULT_SETTINGS);
@@ -388,6 +389,7 @@ function sanitizeSettings(raw) {
     coachEmail: String(raw.coachEmail ?? "").slice(0, 120),
     customDishes: sanitizeCustomDishes(raw.customDishes),
     onboarded: raw.onboarded === true,
+    milestoneNotifications: raw.milestoneNotifications !== false,
     goals: { ...base.goals, ...(raw.goals && typeof raw.goals === "object" ? raw.goals : {}) },
   };
 }
@@ -904,23 +906,11 @@ function glCurveSvg(d) {
     <text x="30" y="14" font-size="12" fill="#5f6b64">Estimated peak ~${peakTime} (GL ${round(peak[1], 1)}) · food-based estimate, not a measurement</text>
   </svg>`;
 }
-function barsSvg(values, limit, labels) {
-  const max = Math.max(limit, ...values, 1);
-  const w = 700 / values.length;
-  const rects = values.map((v, i) => {
-    const h = (v / max) * 130;
-    const fill = v <= limit ? "#22c55e" : v <= limit * 1.2 ? "#f59e0b" : "#ef4444";
-    return `<rect x="${i * w + 14}" y="${150 - h}" width="${w - 28}" height="${h}" rx="4" fill="${fill}"/>
-      <text x="${i * w + w / 2}" y="166" font-size="11" text-anchor="middle" fill="#5f6b64">${esc(labels[i])}</text>
-      <text x="${i * w + w / 2}" y="${142 - h}" font-size="11" text-anchor="middle">${Math.round(v)}</text>`;
-  }).join("");
-  const limitY = 150 - (limit / max) * 130;
-  return `<svg class="chart" viewBox="0 0 700 180" role="img" aria-label="Daily glycemic load, last 7 days">
-    ${rects}<line x1="0" y1="${limitY}" x2="700" y2="${limitY}" stroke="#b45309" stroke-dasharray="5 4"/></svg>`;
-}
-function weightTrendSvg() {
-  const rows = [...entries.entries()].filter(([, d]) => d.body.weightKg != null)
-    .sort(([a], [b]) => a.localeCompare(b)).slice(-30);
+function weightTrendSvg(rangeRows = null) {
+  const rows = (rangeRows
+    ? rangeRows.filter((r) => r.entry?.body.weightKg != null).map((r) => [r.key, r.entry])
+    : [...entries.entries()].filter(([, d]) => d.body.weightKg != null)
+        .sort(([a], [b]) => a.localeCompare(b)).slice(-30));
   if (rows.length < 2) return '<p class="muted">Log weight on at least two days to see the trend.</p>';
   const vals = rows.map(([, d]) => d.body.weightKg);
   const target = goals().targetWeightKg;
@@ -937,94 +927,366 @@ function weightTrendSvg() {
     <text x="670" y="176" font-size="11" text-anchor="end" fill="#5f6b64">${esc(rows.at(-1)[0])} · ${vals.at(-1)} kg</text></svg>`;
 }
 
-function renderDashboard() {
-  const root = $("dashboardRoot"); if (!root) return;
-  const d = day(); const ref = REFERENCES[goals().reference] || REFERENCES.male;
-  const { perMeal, total } = dayNutrition(d);
+// ---------------------------------------------------------- analysis tabs
+// Day | Week | Month analysis. All figures are rough food-based estimates.
+// Averages count only days with logged food (kcal > 0); completion averages
+// count days that have an entry. Unlogged days are shown, never invented.
+let analysisTab = "day";            // "day" | "week" | "month"
+let analysisMonth = null;           // "YYYY-MM", defaults to selected day's month
 
-  const weekRows = [];
-  for (let i = 6; i >= 0; i--) {
-    const key = addDays(selectedDate, -i);
-    const entry = entries.get(key);
-    weekRows.push({ key, entry, nutrition: entry ? dayNutrition(entry).total : null });
-  }
-  const logged = weekRows.filter((r) => r.nutrition && r.nutrition.kcal > 0);
+const refFor = () => REFERENCES[goals().reference] || REFERENCES.male;
+const refLabel = () => goals().reference === "female" ? "average Indian woman" : "average Indian man";
+const shortDate = (key) => new Date(`${key}T12:00:00`)
+  .toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+const monthLabel = (ym) => new Date(`${ym}-15T12:00:00`)
+  .toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+function analysisRows(keys) {
+  return keys.map((key) => {
+    const entry = entries.get(key) || null;
+    const nutrition = entry ? dayNutrition(entry).total : null;
+    return { key, entry, nutrition,
+             pct: entry ? completion(entry).pct : null,
+             loggedFood: !!(nutrition && nutrition.kcal > 0) };
+  });
+}
+const avgOf = (rows, fn) => rows.length ? rows.reduce((s, r) => s + fn(r), 0) / rows.length : 0;
+function avgNutrition(rows) {
   const avg = zeroNutrition();
-  if (logged.length) for (const k of NUTRIENTS) avg[k] = logged.reduce((s, r) => s + r.nutrition[k], 0) / logged.length;
-
-  const macroSplit = total.kcal > 0
-    ? `Carbs ${Math.round((total.carbs * 4 / total.kcal) * 100)}% · Protein ${Math.round((total.protein * 4 / total.kcal) * 100)}% · Fat ${Math.round((total.fat * 9 / total.kcal) * 100)}%`
-    : "Log a meal to see the split.";
-
-  const mealTable = (fields, labels) => `<div class="table-wrap"><table><tr><th>Meal</th>${labels.map((l) => `<th>${l}</th>`).join("")}</tr>
-    ${MEALS.map((def) => `<tr><td>${def.label}</td>${fields.map((f) => `<td>${round(perMeal[def.id][f], 1)}</td>`).join("")}</tr>`).join("")}
-    <tr><td><strong>Total</strong></td>${fields.map((f) => `<td><strong>${round(total[f], 1)}</strong></td>`).join("")}</tr></table></div>`;
-
-  const lowNutrients = logged.length >= 3
+  if (rows.length) for (const k of NUTRIENTS) avg[k] = avgOf(rows, (r) => r.nutrition[k]);
+  return avg;
+}
+function nutrientBars(n, ref) {
+  return barRow("Calories", n.kcal, ref.kcal, "kcal")
+    + barRow("Protein", n.protein, ref.protein, "g")
+    + barRow("Carbs", n.carbs, ref.carbs, "g")
+    + barRow("Fat", n.fat, ref.fat, "g")
+    + barRow("Fibre", n.fibre, ref.fibre, "g")
+    + barRow("Iron", n.iron, ref.iron, "mg")
+    + barRow("Calcium", n.calcium, ref.calcium, "mg")
+    + barRow("Vitamin C", n.vitC, ref.vitC, "mg")
+    + barRow("Vitamin B12", n.b12, ref.b12, "mcg")
+    + barRow("Vitamin B6", n.b6, ref.b6, "mg")
+    + barRow("Caffeine", n.caffeine, ref.caffeine, "mg", true);
+}
+function statCards(cards) {
+  return `<div class="stat-grid">${cards.map(([v, l]) =>
+    `<div class="stat"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join("")}</div>`;
+}
+const emptyState = (msg) => `<div class="card empty-state"><p class="muted">${esc(msg)}</p></div>`;
+// Simple labelled bar chart; values may be null (shown as a gap).
+function miniBarsSvg(rows, valueFn, limit, format = (v) => Math.round(v)) {
+  const values = rows.map(valueFn);
+  const max = Math.max(limit || 0, ...values.filter((v) => v != null), 1);
+  const w = 700 / rows.length;
+  const rects = rows.map((r, i) => {
+    const v = values[i];
+    const label = new Date(`${r.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" });
+    if (v == null) return `<text x="${i * w + w / 2}" y="150" font-size="11" text-anchor="middle" fill="#9aa79e">–</text>
+      <text x="${i * w + w / 2}" y="166" font-size="11" text-anchor="middle" fill="#5f6b64">${label}</text>`;
+    const h = Math.max(2, (v / max) * 130);
+    const fill = limit && v > limit * 1.2 ? "#ef4444" : limit && v > limit ? "#f59e0b" : "#22c55e";
+    return `<rect x="${i * w + 10}" y="${150 - h}" width="${w - 20}" height="${h}" rx="4" fill="${fill}"/>
+      <text x="${i * w + w / 2}" y="${142 - h}" font-size="11" text-anchor="middle">${esc(format(v))}</text>
+      <text x="${i * w + w / 2}" y="166" font-size="11" text-anchor="middle" fill="#5f6b64">${label}</text>`;
+  }).join("");
+  const limitLine = limit
+    ? `<line x1="0" y1="${150 - (limit / max) * 130}" x2="700" y2="${150 - (limit / max) * 130}" stroke="#b45309" stroke-dasharray="5 4"/>` : "";
+  return `<svg class="chart" viewBox="0 0 700 180" role="img">${rects}${limitLine}</svg>`;
+}
+function weightChange(rows) {
+  const weighed = rows.filter((r) => r.entry?.body.weightKg != null);
+  if (weighed.length < 2) return null;
+  const first = weighed[0], last = weighed.at(-1);
+  return { first, last, delta: round(last.entry.body.weightKg - first.entry.body.weightKg, 1) };
+}
+function supplementIdeasCard(logged, ref) {
+  const avg = avgNutrition(logged);
+  const low = logged.length >= 3
     ? [["protein", "g", "dal, curd, eggs, paneer, sprouts"], ["fibre", "g", "vegetables, millets, whole dals"],
        ["iron", "mg", "ragi, leafy greens, dates — test haemoglobin/ferritin before iron supplements"],
        ["calcium", "mg", "curd, milk, ragi, sesame"], ["vitC", "mg", "amla, guava, citrus, capsicum"],
        ["b12", "mcg", "dairy, eggs — ask about a B12 test if persistently low"]]
       .filter(([k]) => avg[k] < ref[k] * 0.75)
     : [];
-
-  root.innerHTML = `
-  <div class="stat-grid">
-    <div class="stat"><strong>${completion(d).pct}%</strong><span>goals done</span></div>
-    <div class="stat"><strong>${Math.round(total.kcal)}</strong><span>kcal today</span></div>
-    <div class="stat"><strong>${round(total.protein, 0)}g</strong><span>protein</span></div>
-    <div class="stat"><strong>${round(total.gl, 0)}</strong><span>glycemic load</span></div>
-  </div>
-  <div class="card"><h2>Today vs reference (${goals().reference === "female" ? "average Indian woman" : "average Indian man"})</h2>
-    ${barRow("Calories", total.kcal, ref.kcal, "kcal")}
-    ${barRow("Protein", total.protein, ref.protein, "g")}
-    ${barRow("Carbs", total.carbs, ref.carbs, "g")}
-    ${barRow("Fat", total.fat, ref.fat, "g")}
-    ${barRow("Fibre", total.fibre, ref.fibre, "g")}
-    ${barRow("Iron", total.iron, ref.iron, "mg")}
-    ${barRow("Calcium", total.calcium, ref.calcium, "mg")}
-    ${barRow("Vitamin C", total.vitC, ref.vitC, "mg")}
-    ${barRow("Vitamin B12", total.b12, ref.b12, "mcg")}
-    ${barRow("Vitamin B6", total.b6, ref.b6, "mg")}
-    ${barRow("Caffeine", total.caffeine, ref.caffeine, "mg", true)}
-    <p class="muted">Macro split: ${macroSplit}</p>
-    <p class="muted">Estimated glycemic load today: <strong>${round(total.gl, 1)}</strong>
-      (typical daily guide ~${ref.glLimit}) — ${glRating(total.gl * 2)} overall impact. Rough estimate only.</p>
-  </div>
-  <div class="card"><h2>Estimated sugar / insulin curve</h2>${glCurveSvg(d)}</div>
-  <div class="card"><h2>Daily glycemic load — last 7 days</h2>
-    ${barsSvg(weekRows.map((r) => r.nutrition?.gl || 0), ref.glLimit,
-      weekRows.map((r) => new Date(`${r.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" })))}
-  </div>
-  <div class="card"><h2>Macros per meal</h2>${mealTable(["kcal", "protein", "carbs", "fat", "fibre"], ["kcal", "Protein g", "Carbs g", "Fat g", "Fibre g"])}</div>
-  <div class="card"><h2>Micros per meal</h2>${mealTable(["iron", "calcium", "vitC", "b12"], ["Iron mg", "Calcium mg", "Vit C mg", "B12 mcg"])}</div>
-  <div class="card"><h2>Weekly average (${logged.length} logged day${logged.length === 1 ? "" : "s"})</h2>
-    ${logged.length ? `
-    ${barRow("Calories", avg.kcal, ref.kcal, "kcal")}${barRow("Protein", avg.protein, ref.protein, "g")}
-    ${barRow("Fibre", avg.fibre, ref.fibre, "g")}${barRow("Iron", avg.iron, ref.iron, "mg")}
-    ${barRow("Calcium", avg.calcium, ref.calcium, "mg")}${barRow("Vitamin C", avg.vitC, ref.vitC, "mg")}
-    ${barRow("Vitamin B12", avg.b12, ref.b12, "mcg")}
-    <div class="table-wrap"><table><tr><th>Day</th><th>kcal</th><th>Protein</th><th>Fibre</th><th>GL</th><th>Done %</th></tr>
-    ${weekRows.map((r) => `<tr><td>${esc(prettyDate(r.key))}</td><td>${r.nutrition ? Math.round(r.nutrition.kcal) : "–"}</td>
-      <td>${r.nutrition ? round(r.nutrition.protein, 1) : "–"}</td><td>${r.nutrition ? round(r.nutrition.fibre, 1) : "–"}</td>
-      <td>${r.nutrition ? round(r.nutrition.gl, 1) : "–"}</td><td>${r.entry ? completion(r.entry).pct + "%" : "–"}</td></tr>`).join("")}
-    </table></div><p class="muted">Unlogged meals count as not eaten, so skipped logging makes averages look low.</p>`
-    : '<p class="muted">Log meals to see weekly averages.</p>'}
-  </div>
-  <div class="card"><h2>Supplement ideas (food first)</h2>
-    ${logged.length < 3 ? '<p class="muted">Needs at least 3 logged days.</p>'
-      : lowNutrients.length
-        ? `<ul>${lowNutrients.map(([k, unit, tip]) =>
+  return `<div class="card"><h2>Supplement ideas (food first)</h2>
+    ${logged.length < 3 ? '<p class="muted">Needs at least 3 days with logged food in this period.</p>'
+      : low.length
+        ? `<ul class="insight-list">${low.map(([k, unit, tip]) =>
             `<li><strong>${k}</strong> averaging ${round(avg[k], 1)} ${unit}/day — try ${esc(tip)}. Discuss supplements with your doctor; no doses here.</li>`).join("")}</ul>`
-        : '<p>No nutrient is averaging under 75% of reference this week. 🎉</p>'}
+        : '<p>No nutrient is averaging under 75% of reference in this period. 🎉</p>'}
     <p class="muted">Vitamin D and omega-3 aren't tracked; low vitamin D is common in India — a blood test is worth asking about. Estimates only, not medical advice.</p>
-  </div>
-  <div class="card"><h2>Weight trend</h2>${weightTrendSvg()}</div>
-  <div class="card"><h2>Last 7 days</h2>
-    ${weekRows.slice().reverse().map((r) => `<div class="dish-row"><span class="name">${esc(prettyDate(r.key))}</span>
-      <span class="muted">${r.entry ? `${completion(r.entry).done}/${completion(r.entry).total} items · ${completion(r.entry).pct}%` : "not logged"}
-      ${r.entry?.body.weightKg != null ? ` · ${r.entry.body.weightKg} kg` : ""}</span></div>`).join("")}
   </div>`;
+}
+function copyAiButton(kind, label) {
+  return `<button class="btn primary big" type="button" data-copy-analysis="${kind}">📋 ${esc(label)}</button>`;
+}
+
+function dayInsights(d, total, perMeal, ref) {
+  const well = [], low = [], tips = [];
+  const { pct, scores } = completion(d);
+  if (pct >= 80) well.push(`Strong day overall — ${pct}% of required goals done.`);
+  if (d.airFriedVeggies) well.push("Air-fried veggies before lunch: done. 🥦");
+  else if (lunchHasMain(d.meals.lunch)) { low.push("Lunch main had, but air-fried veggies before lunch were missed."); tips.push("Keep a small bowl of air-fried veggies ready before lunch — fibre first steadies the meal."); }
+  if (total.protein >= ref.protein * 0.9) well.push(`Protein on target (${round(total.protein, 0)}g).`);
+  else if (total.kcal > 0 && total.protein < ref.protein * 0.6) { low.push(`Protein low (${round(total.protein, 0)}g vs ~${ref.protein}g reference).`); tips.push("Add dal, curd, eggs, paneer or sprouts to one meal."); }
+  if (total.fibre >= ref.fibre * 0.9) well.push(`Fibre looking good (${round(total.fibre, 0)}g).`);
+  else if (total.kcal > 0 && total.fibre < ref.fibre * 0.6) { low.push(`Fibre low (${round(total.fibre, 0)}g).`); tips.push("Vegetables, whole dals or millets at lunch/dinner lift fibre fast."); }
+  const highMeals = MEALS.filter((def) => glRating(perMeal[def.id].gl) === "high");
+  if (highMeals.length) { low.push(`High estimated glycemic load at ${highMeals.map((m) => m.label.toLowerCase()).join(", ")}.`); tips.push("Pair rice/roti with dal, curd or vegetables, or trim the portion by half a serving."); }
+  else if (total.kcal > 0) well.push("No meal had a high estimated glycemic load.");
+  if (d.steps >= goals().stepsGoal) well.push(`Steps goal reached (${d.steps.toLocaleString()}).`);
+  else if (d.steps > 0) low.push(`Steps ${d.steps.toLocaleString()} of ${goals().stepsGoal.toLocaleString()} goal.`);
+  for (const s of scores.filter((x) => x.score === 0 && !["lunch", "steps"].includes(x.id)))
+    low.push(`${s.label} not done.`);
+  if (!tips.length && total.kcal > 0) tips.push("Keep the same pattern tomorrow; consistency beats perfection.");
+  return { well, low, tips };
+}
+
+function renderDayAnalysis() {
+  const d = day(); const ref = refFor();
+  const { perMeal, total } = dayNutrition(d);
+  const hasFood = total.kcal > 0;
+  const macroSplit = hasFood
+    ? `Carbs ${Math.round((total.carbs * 4 / total.kcal) * 100)}% · Protein ${Math.round((total.protein * 4 / total.kcal) * 100)}% · Fat ${Math.round((total.fat * 9 / total.kcal) * 100)}%`
+    : "Log a meal to see the split.";
+  const mealTable = (fields, labels) => `<div class="table-wrap"><table><tr><th>Meal</th>${labels.map((l) => `<th>${l}</th>`).join("")}</tr>
+    ${MEALS.map((def) => `<tr><td>${def.label}</td>${fields.map((f) => `<td>${round(perMeal[def.id][f], 1)}</td>`).join("")}</tr>`).join("")}
+    <tr><td><strong>Total</strong></td>${fields.map((f) => `<td><strong>${round(total[f], 1)}</strong></td>`).join("")}</tr></table></div>`;
+  const ins = dayInsights(d, total, perMeal, ref);
+  const list = (items, fallback) => items.length
+    ? `<ul class="insight-list">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+    : `<p class="muted">${esc(fallback)}</p>`;
+  return `
+  <p class="analysis-range">${esc(prettyDate(selectedDate))}${selectedDate === todayKey() ? " · today" : ""}</p>
+  ${statCards([[`${completion(d).pct}%`, "goals done"], [`${Math.round(total.kcal)}`, "kcal"],
+               [`${round(total.protein, 0)}g`, "protein"], [`${round(total.gl, 0)}`, "glycemic load"]])}
+  ${hasFood ? "" : emptyState("No food logged for this day yet — tick meals on the Today tab and the analysis fills in here.")}
+  <div class="card"><h2>Day insights</h2>
+    <h3 class="insight-head good">Went well</h3>${list(ins.well, "Tick a few items and wins will show up here.")}
+    <h3 class="insight-head low">Low / missed</h3>${list(ins.low, "Nothing flagged. 🎉")}
+    <h3 class="insight-head tip">Tips for tomorrow</h3>${list(ins.tips, "Log food to get practical tips.")}
+    ${copyAiButton("day", "Copy day analysis for AI")}
+  </div>
+  <div class="card"><h2>Day vs reference (${refLabel()})</h2>
+    ${nutrientBars(total, ref)}
+    <p class="muted">Macro split: ${macroSplit}</p>
+    <p class="muted">Estimated glycemic load: <strong>${round(total.gl, 1)}</strong>
+      (typical daily guide ~${ref.glLimit}). Rough food-based estimate, not a measurement.</p>
+  </div>
+  <div class="card"><h2>Per-meal nutrition</h2>
+    ${mealTable(["kcal", "protein", "carbs", "fat", "fibre", "gl"],
+                ["kcal", "Protein g", "Carbs g", "Fat g", "Fibre g", "GL"])}
+  </div>
+  <div class="card"><h2>Micros per meal</h2>
+    ${mealTable(["iron", "calcium", "vitC", "b12"], ["Iron mg", "Calcium mg", "Vit C mg", "B12 mcg"])}
+  </div>
+  <div class="card"><h2>Estimated sugar / insulin curve</h2>${glCurveSvg(d)}</div>`;
+}
+
+function renderWeekAnalysis() {
+  const ref = refFor();
+  const keys = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i - 6));
+  const rows = analysisRows(keys);
+  const present = rows.filter((r) => r.entry);
+  const logged = rows.filter((r) => r.loggedFood);
+  const avg = avgNutrition(logged);
+  const { streak } = streakAndWeek();
+  const weekScore = present.length ? Math.round(avgOf(present, (r) => r.pct)) : 0;
+  const best = present.length ? present.reduce((a, b) => (b.pct > a.pct ? b : a)) : null;
+  const worst = present.length ? present.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
+  const wc = weightChange(rows);
+  const missedAirFried = present.filter((r) => !r.entry.airFriedVeggies).length;
+  const avgSteps = present.length ? Math.round(avgOf(present, (r) => r.entry.steps)) : 0;
+  const stepsGoalDays = present.filter((r) => r.entry.steps >= goals().stepsGoal).length;
+  const dayTable = `<div class="table-wrap"><table><tr><th>Day</th><th>Done %</th><th>kcal</th><th>Protein</th><th>Fibre</th><th>GL</th><th>Steps</th></tr>
+    ${rows.map((r) => `<tr><td>${esc(shortDate(r.key))}</td>
+      <td>${r.pct == null ? "–" : r.pct + "%"}</td>
+      <td>${r.loggedFood ? Math.round(r.nutrition.kcal) : "–"}</td>
+      <td>${r.loggedFood ? round(r.nutrition.protein, 1) : "–"}</td>
+      <td>${r.loggedFood ? round(r.nutrition.fibre, 1) : "–"}</td>
+      <td>${r.loggedFood ? round(r.nutrition.gl, 1) : "–"}</td>
+      <td>${r.entry ? r.entry.steps.toLocaleString() : "–"}</td></tr>`).join("")}
+    </table></div>`;
+  return `
+  <p class="analysis-range">${esc(shortDate(keys[0]))} – ${esc(shortDate(keys.at(-1)))} · ${present.length} of 7 days logged</p>
+  ${statCards([[`${weekScore}%`, "week score"], [`${streak}`, "day streak 🔥"],
+               [`${logged.length ? Math.round(avg.kcal) : "–"}`, "avg kcal/day"],
+               [`${logged.length ? round(avg.protein, 0) + "g" : "–"}`, "avg protein/day"]])}
+  ${present.length ? "" : emptyState("Nothing logged this week yet. Tick today on the Today tab and your week analysis starts here.")}
+  <div class="card"><h2>Completion % by day</h2>
+    ${miniBarsSvg(rows, (r) => r.pct, 80, (v) => `${v}%`)}
+    <p class="muted">Dashed line = 80% streak threshold.</p></div>
+  <div class="card"><h2>Calories by day</h2>
+    ${miniBarsSvg(rows, (r) => r.loggedFood ? r.nutrition.kcal : null, ref.kcal)}</div>
+  <div class="card"><h2>Protein by day (g)</h2>
+    ${miniBarsSvg(rows, (r) => r.loggedFood ? r.nutrition.protein : null, ref.protein)}</div>
+  <div class="card"><h2>Glycemic load by day</h2>
+    ${miniBarsSvg(rows, (r) => r.loggedFood ? r.nutrition.gl : null, ref.glLimit)}
+    <p class="muted">Rough food-based estimate, not measured blood sugar.</p></div>
+  <div class="card"><h2>Weekly averages vs reference (${refLabel()})</h2>
+    ${logged.length ? `${nutrientBars(avg, ref)}
+      <p class="muted">Averaged over ${logged.length} day${logged.length === 1 ? "" : "s"} with logged food.
+      Unlogged meals count as not eaten, so skipped logging makes averages look low.</p>`
+      : '<p class="muted">Log meals to see weekly averages.</p>'}
+  </div>
+  <div class="card"><h2>Week patterns</h2>
+    ${present.length ? `<ul class="insight-list">
+      <li>Best day: <strong>${esc(shortDate(best.key))}</strong> at ${best.pct}%${worst.key !== best.key ? ` · lowest: <strong>${esc(shortDate(worst.key))}</strong> at ${worst.pct}%` : ""}.</li>
+      <li>Air-fried veggies before lunch missed on <strong>${missedAirFried}</strong> of ${present.length} logged day${present.length === 1 ? "" : "s"}.</li>
+      <li>Steps averaged <strong>${avgSteps.toLocaleString()}</strong>/day; goal reached on ${stepsGoalDays} day${stepsGoalDays === 1 ? "" : "s"}.</li>
+      <li>${wc ? `Weight ${wc.first.entry.body.weightKg} kg → ${wc.last.entry.body.weightKg} kg (<strong>${wc.delta > 0 ? "+" : ""}${wc.delta} kg</strong>).`
+               : "Log weight on at least two days to see the week's change."}</li>
+    </ul>` : '<p class="muted">Patterns appear once you have logged days.</p>'}
+    ${copyAiButton("week", "Copy week analysis for AI")}
+  </div>
+  <div class="card"><h2>Day by day</h2>${dayTable}</div>
+  ${supplementIdeasCard(logged, ref)}
+  <div class="card"><h2>Weight trend</h2>${weightTrendSvg()}</div>`;
+}
+
+function renderMonthAnalysis() {
+  const ref = refFor();
+  if (!analysisMonth) analysisMonth = selectedDate.slice(0, 7);
+  const ym = analysisMonth;
+  const [y, m] = ym.split("-").map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const keys = Array.from({ length: daysInMonth },
+    (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`);
+  const rows = analysisRows(keys);
+  const present = rows.filter((r) => r.entry);
+  const logged = rows.filter((r) => r.loggedFood);
+  const avg = avgNutrition(logged);
+  const wc = weightChange(rows);
+  // Longest >=80% run inside the month.
+  let longest = 0, run = 0;
+  for (const r of rows) { run = r.pct != null && r.pct >= 80 ? run + 1 : 0; longest = Math.max(longest, run); }
+  const airFriedDays = present.filter((r) => r.entry.airFriedVeggies).length;
+  const stepsTotal = present.reduce((s, r) => s + r.entry.steps, 0);
+  const stepsGoalDays = present.filter((r) => r.entry.steps >= goals().stepsGoal).length;
+  const highGlDays = logged.filter((r) => r.nutrition.gl > ref.glLimit).length;
+  // Most-logged foods: dish servings + quick chips, by times logged.
+  const foodCounts = new Map();
+  for (const r of present) for (const def of MEALS) {
+    const meal = r.entry.meals[def.id];
+    for (const chip of meal.chips) foodCounts.set(chip, (foodCounts.get(chip) || 0) + 1);
+    for (const d of meal.dishes) foodCounts.set(d.name, (foodCounts.get(d.name) || 0) + d.servings);
+  }
+  const topFoods = [...foodCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  // Calendar heatmap (weeks starting Sunday). Tap a day to open it in Day tab.
+  const firstDow = new Date(`${ym}-01T12:00:00`).getDay();
+  const cells = Array.from({ length: firstDow }, () => '<span class="heat-cell blank"></span>')
+    .concat(rows.map((r) => {
+      const future = r.key > todayKey();
+      const cls = future ? "future" : r.pct == null ? "none"
+        : r.pct >= 80 ? "good" : r.pct >= 40 ? "mid" : "low";
+      return `<button type="button" class="heat-cell ${cls}${r.key === selectedDate ? " selected" : ""}"
+        data-heat-day="${r.key}" ${future ? "disabled" : ""}
+        title="${esc(shortDate(r.key))}${r.pct == null ? "" : ` · ${r.pct}%`}">
+        ${Number(r.key.slice(8))}<span>${r.pct == null ? "" : r.pct + "%"}</span></button>`;
+    })).join("");
+  const insights = [];
+  if (present.length) {
+    insights.push(`Logged ${present.length} of ${keys.filter((k) => k <= todayKey()).length} days so far; average completion ${Math.round(avgOf(present, (r) => r.pct))}%.`);
+    insights.push(`Air-fried veggies before lunch on ${airFriedDays} of ${present.length} logged days (${Math.round(airFriedDays / present.length * 100)}%).`);
+    insights.push(`Steps goal reached on ${stepsGoalDays} days; ${stepsTotal.toLocaleString()} steps in total.`);
+    if (logged.length) insights.push(`Average protein ${round(avg.protein, 0)}g/day vs ~${ref.protein}g reference; ${highGlDays} day${highGlDays === 1 ? "" : "s"} over the glycemic-load guide.`);
+    if (wc) insights.push(`Weight ${wc.first.entry.body.weightKg} kg → ${wc.last.entry.body.weightKg} kg (${wc.delta > 0 ? "+" : ""}${wc.delta} kg this month).`);
+  }
+  return `
+  <div class="month-nav">
+    <button class="btn icon-btn" type="button" data-month-nav="-1" aria-label="Previous month">‹</button>
+    <strong>${esc(monthLabel(ym))}</strong>
+    <button class="btn icon-btn" type="button" data-month-nav="1" aria-label="Next month"
+      ${ym >= todayKey().slice(0, 7) ? "disabled" : ""}>›</button>
+  </div>
+  <p class="analysis-range">${present.length} day${present.length === 1 ? "" : "s"} logged · ${logged.length} with food</p>
+  ${statCards([[`${present.length ? Math.round(avgOf(present, (r) => r.pct)) : "–"}${present.length ? "%" : ""}`, "avg completion"],
+               [`${longest}`, "best streak (days)"],
+               [`${logged.length ? Math.round(avg.kcal) : "–"}`, "avg kcal/day"],
+               [`${wc ? `${wc.delta > 0 ? "+" : ""}${wc.delta} kg` : "–"}`, "weight change"]])}
+  ${present.length ? "" : emptyState(`Nothing logged in ${monthLabel(ym)} yet. Days you tick will light up on the calendar below.`)}
+  <div class="card"><h2>Completion calendar</h2>
+    <div class="heat-grid heat-head">${["S", "M", "T", "W", "T", "F", "S"].map((d) => `<span>${d}</span>`).join("")}</div>
+    <div class="heat-grid">${cells}</div>
+    <p class="muted">Green ≥ 80% · amber 40–79% · red &lt; 40% · outline = not logged. Tap a day to analyse it.</p>
+  </div>
+  <div class="card"><h2>Month insights</h2>
+    ${insights.length ? `<ul class="insight-list">${insights.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+      : '<p class="muted">Insights appear once you have logged days this month.</p>'}
+    ${copyAiButton("month", "Copy month analysis for AI")}
+  </div>
+  <div class="card"><h2>Monthly averages vs reference (${refLabel()})</h2>
+    ${logged.length ? `${nutrientBars(avg, ref)}
+      <p class="muted">Averaged over ${logged.length} day${logged.length === 1 ? "" : "s"} with logged food.
+      Totals: ${Math.round(logged.reduce((s, r) => s + r.nutrition.kcal, 0)).toLocaleString()} kcal ·
+      ${round(logged.reduce((s, r) => s + r.nutrition.protein, 0), 0)}g protein ·
+      ${stepsTotal.toLocaleString()} steps. Rough estimates only.</p>`
+      : '<p class="muted">Log meals to see monthly averages.</p>'}
+  </div>
+  <div class="card"><h2>Most-logged foods</h2>
+    ${topFoods.length ? topFoods.map(([name, count]) =>
+      `<div class="dish-row"><span class="name">${esc(name)}</span>
+       <span class="muted">×${round(count, 1)}</span></div>`).join("")
+      : '<p class="muted">Foods you log most often will rank here.</p>'}
+  </div>
+  ${supplementIdeasCard(logged, ref)}
+  <div class="card"><h2>Weight trend</h2>${weightTrendSvg(rows)}</div>`;
+}
+
+function analysisPrompt(kind) {
+  const ref = refFor();
+  const caveat = "Glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar. Give practical Indian-food fixes, no medical advice or supplement doses.";
+  if (kind === "day") return aiPrompt();
+  if (kind === "week") {
+    const keys = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i - 6));
+    const rows = analysisRows(keys);
+    const logged = rows.filter((r) => r.loggedFood);
+    const avg = avgNutrition(logged);
+    const lines = rows.map((r) => `${shortDate(r.key)}: ${r.pct == null ? "not logged" : `${r.pct}% done`}` +
+      (r.loggedFood ? `, ~${Math.round(r.nutrition.kcal)} kcal, ${round(r.nutrition.protein, 0)}g protein, GL ${round(r.nutrition.gl, 0)}` : "") +
+      (r.entry ? `, ${r.entry.steps.toLocaleString()} steps, air-fried veggies ${r.entry.airFriedVeggies ? "had" : "missed"}` : ""));
+    return `Please analyse my week from my Daily Accountability tracker (${shortDate(keys[0])} – ${shortDate(keys.at(-1))}). Give: patterns you see, what went well, what was low, and 3-4 practical fixes for next week. ${caveat}\n\n${lines.join("\n")}\n\nAverages over ${logged.length} days with logged food: ${Math.round(avg.kcal)} kcal, protein ${round(avg.protein, 1)}g, fibre ${round(avg.fibre, 1)}g, glycemic load ${round(avg.gl, 1)} (reference ~${ref.kcal} kcal, ${ref.protein}g protein, GL guide ${ref.glLimit}).`;
+  }
+  const ym = analysisMonth || selectedDate.slice(0, 7);
+  const [y, m] = ym.split("-").map(Number);
+  const keys = Array.from({ length: new Date(y, m, 0).getDate() },
+    (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`);
+  const rows = analysisRows(keys);
+  const present = rows.filter((r) => r.entry);
+  const logged = rows.filter((r) => r.loggedFood);
+  const avg = avgNutrition(logged);
+  const wc = weightChange(rows);
+  return `Please analyse my month from my Daily Accountability tracker (${monthLabel(ym)}). Give: consistency patterns, what went well, what was low, and 3-4 practical fixes for next month. ${caveat}\n\nLogged ${present.length} days (${logged.length} with food). Average completion ${present.length ? Math.round(avgOf(present, (r) => r.pct)) : 0}%. Air-fried veggies before lunch on ${present.filter((r) => r.entry.airFriedVeggies).length} of ${present.length} logged days. Steps total ${present.reduce((s, r) => s + r.entry.steps, 0).toLocaleString()}.${wc ? ` Weight ${wc.first.entry.body.weightKg} kg → ${wc.last.entry.body.weightKg} kg (${wc.delta > 0 ? "+" : ""}${wc.delta} kg).` : ""}\n\nAverages over days with logged food: ${Math.round(avg.kcal)} kcal, protein ${round(avg.protein, 1)}g, fibre ${round(avg.fibre, 1)}g, glycemic load ${round(avg.gl, 1)} (reference ~${ref.kcal} kcal, ${ref.protein}g protein, GL guide ${ref.glLimit}).`;
+}
+
+function renderDashboard() {
+  const root = $("dashboardRoot"); if (!root) return;
+  document.querySelectorAll("[data-analysis-tab]").forEach((b) => {
+    const active = b.dataset.analysisTab === analysisTab;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  root.innerHTML = analysisTab === "week" ? renderWeekAnalysis()
+    : analysisTab === "month" ? renderMonthAnalysis()
+    : renderDayAnalysis();
+  root.querySelectorAll("[data-copy-analysis]").forEach((b) => {
+    b.onclick = async () => {
+      await navigator.clipboard.writeText(analysisPrompt(b.dataset.copyAnalysis));
+      alert("Copied — paste it into any AI assistant.");
+    };
+  });
+  root.querySelectorAll("[data-month-nav]").forEach((b) => {
+    b.onclick = () => {
+      const [y, m] = (analysisMonth || selectedDate.slice(0, 7)).split("-").map(Number);
+      const d = new Date(y, m - 1 + Number(b.dataset.monthNav), 15);
+      analysisMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      renderDashboard();
+    };
+  });
+  root.querySelectorAll("[data-heat-day]").forEach((b) => {
+    b.onclick = () => { selectedDate = b.dataset.heatDay; analysisTab = "day"; renderAll(); };
+  });
 }
 
 // ------------------------------------------------------------------ summaries & export
@@ -1139,6 +1401,7 @@ function fillSettingsForm() {
   $("setBreaksGoal").value = settings.goals.breaksGoal;
   $("setTargetWeight").value = settings.goals.targetWeightKg ?? "";
   $("setReference").value = settings.goals.reference;
+  $("setMilestoneNotifications").checked = settings.milestoneNotifications !== false;
   const list = $("customDishList");
   if (list) {
     list.innerHTML = "";
@@ -1162,6 +1425,7 @@ function readSettingsForm() {
   settings = { ...settings,
     coachWhatsapp: $("setCoachWhatsapp").value.trim(),
     coachEmail: $("setCoachEmail").value.trim(),
+    milestoneNotifications: $("setMilestoneNotifications").checked,
     goals: {
       stepsGoal: Math.max(0, +$("setStepsGoal").value || 5000),
       hotWaterGoal: Math.max(0, +$("setHotWaterGoal").value || 2),
@@ -1172,6 +1436,13 @@ function readSettingsForm() {
   };
 }
 function bindStaticEvents() {
+  document.querySelectorAll("[data-analysis-tab]").forEach((b) => {
+    b.onclick = () => {
+      analysisTab = b.dataset.analysisTab;
+      if (analysisTab === "month" && !analysisMonth) analysisMonth = selectedDate.slice(0, 7);
+      renderDashboard();
+    };
+  });
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.onclick = () => {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
