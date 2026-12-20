@@ -623,8 +623,11 @@ function mealCard(def) {
       + "\u201cSend picture to buddy\u201d button — only if you tap it, never as part of the "
       + "daily summary. Photos auto-delete after 7 days (or at end of day if you "
       + "turn on auto-clear in Muse Settings); logged dishes stay. "
-      + "Photo logging isn't available in the Claude/browser version — log this meal "
-      + "with search or the quick chips below.";
+      + "If a dish is detected wrongly in Muse, correcting it makes Muse look "
+      + "the dish up on the web, calculate its rough nutrition and remember it in "
+      + "your personal dish database. Photo logging and that dish learning aren't "
+      + "available in the Claude/browser version — log this meal with search or "
+      + "the quick chips below, and add missing dishes manually with your own values.";
     snapBtn.onclick = () => {
       const show = snapNote.classList.toggle("hidden") === false;
       snapBtn.setAttribute("aria-expanded", String(show));
