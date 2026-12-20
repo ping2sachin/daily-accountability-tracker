@@ -68,6 +68,19 @@ passwords in chat.
      annotated photos are deleted automatically on app open / when a new
      day starts, and a **"Clear today's photos"** button deletes the
      current day's photos on tap — logged dishes remain in both cases. The
+     **Dish-correction learning:** when the user corrects a wrongly
+     detected dish, or enters a dish that is not in the database, Muse
+     researches the dish on the web (ingredients, preparation, typical
+     serving), calculates rough kcal/protein/carbs/fat/fibre/glycemic
+     load/micros, and adds it to the user's personal dish database as a
+     custom dish with a short source note — searchable in every meal
+     thereafter, with the meal's annotation, totals, Analyse and summaries
+     updated to the corrected dish. Figures are labelled rough estimates
+     and stay user-editable (edited values win); if research is
+     unavailable or inconclusive, say so and fall back to the manual
+     add-your-own form. Learned dishes stay in the user's own
+     sandbox/backups only — never auto-commit them to the shared GitHub
+     repo. The
      reference/Claude build only shows an explanatory placeholder for this
      button — the Muse copy is where it actually works.
    - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
@@ -153,6 +166,15 @@ passwords in chat.
      while today's stays, and **"Clear today's photos"** removes today's
      photos immediately — logged dishes remain in both cases. A
      non-food or blurry photo fails honestly with the search/chips fallback.
+     **Dish-correction learning:** correct a detected dish to one that is
+     not in the database (or add an unknown dish) and check Muse
+     researches it on the web, shows calculated rough
+     kcal/protein/carbs/fat/fibre/glycemic-load/micros with a source note,
+     saves it to the personal dish database, finds it via search in
+     another meal after reload, and updates the annotation/totals/
+     summary; edit a value and check the edited value sticks. Confirm the
+     learned dish is in the user's backup export and was **not** committed
+     to the shared repo.
    - Live run tracking (Analyse → Run + Start-a-run card under Movement)
      per SPEC.md: GPS start/pause/resume/finish, live distance/pace/
      splits/GPS strength/route canvas, manual entry, history, weekly
@@ -187,7 +209,11 @@ passwords in chat.
    shared, note photos auto-delete after 7 days while logged dishes
    stay, and point out the optional **"Auto-clear meal photos at end of
    day"** toggle plus **"Clear today's photos"** button if they want
-   photos gone sooner), where to set the buddy
+   photos gone sooner; and that if a dish is detected wrongly they can
+   just correct it — Muse will look the dish up on the web, work out its
+   rough nutrition and remember it in their personal dish database for
+   next time, values editable, nothing sent to the shared repo), where
+   to set the buddy
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
