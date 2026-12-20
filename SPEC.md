@@ -250,6 +250,18 @@ Claude artifacts cannot proactively notify: on the Claude/browser targets
 milestones and analysis appear **in-app only** (Analyse tabs incl. the
 Sunday measurements prompt card, streak display). The setting is stored but only Muse acts on it.
 
+## Home Screen access (platform extras)
+
+- **Muse:** the space provides a glanceable **widget view** — today's
+  progress %, goals done out of 9, streak, next incomplete item, steps vs
+  goal. Users pin it with Muse's Space widget (iPhone: long-press Home
+  Screen → Edit → Add Widget → Muse → Space, then Edit Widget to pick the
+  tracker; Android: Widgets → Muse). Tapping the widget opens the tracker.
+  Onboarding hand-over must walk the user through this.
+- **Claude:** no live widget; users pin a **shortcut** instead — open the
+  artifact link in the browser → Share → Add to Home Screen. Hand-over
+  instructions must include this.
+
 ## Summaries and exports
 
 **WhatsApp/email daily summary** (plain text, in this order): title with date;
