@@ -68,9 +68,9 @@ Skipped optional items read "(optional)" in summaries, not ❌.
   0.17 g protein, 1.37 g carbs, 0.04 g fat, 40 mg caffeine, 0.7 mg B6,
   2.2 mcg B12). Counted in dashboard totals and CSV; **never** in
   WhatsApp/email summaries or AI-analysis text. Show a follow-the-label note.
-- **Body:** weight (kg), waist/hips/chest/arms/thighs (cm), carried forward
-  from the most recent earlier entry so they are not blank each day; clearing
-  a day keeps body values. Mood: four faces, optional, not carried forward.
+- **Body:** weekly weight + tape measurements — see *Body measurements*
+  below. Today shows the latest entry and a Sunday prompt. Mood: four
+  faces, optional, not carried forward.
 
 ## Meals
 
@@ -130,10 +130,10 @@ Custom dishes are saved in the user's settings, searchable in every meal
 thereafter (marked as theirs), included in backups, listed and deletable in
 Settings, capped (200) and sanitized on load/import.
 
-## Analyse (Day / Week / Month tabs)
+## Analyse (Day / Week / Month / Body tabs)
 
 The Analyse tab (bottom bar: Today / Analyse / Send / Settings) has a
-segmented **Day | Week | Month** control. All figures are rough food-based
+segmented **Day | Week | Month | Body** control. All figures are rough food-based
 estimates, labelled as such, never medical advice. Averages count only days
 with logged food (kcal > 0); completion averages count days with an entry.
 Unlogged days are shown as gaps, never invented. Every tab has a
@@ -172,10 +172,46 @@ high ≥ 20 (scaled by reference limit ÷ 100).
   weight change); monthly average bars vs reference with period totals;
   most-logged foods (dish servings + quick chips, top 8); supplement ideas;
   weight trend for the month.
+- **Body** (weekly measurements): see *Body measurements* below — body
+  diagram with tape rings, latest vs previous, trends and history.
 - **Supplement ideas (food first)** on Week and Month: needs ≥ 3 days with
   logged food in the period; lists nutrients averaging under 75% of
   reference with food tips and "discuss with your doctor" framing,
   iron-testing caution, vitamin D/omega-3 note. No doses.
+
+## Body measurements (weekly, visual)
+
+Weight and tape measurements are a **weekly Sunday-morning ritual**, not a
+daily chore. Model: a dated list `measurements` in the same storage blob,
+one entry per date, each `{ date, weightKg, neckCm, upperArmCm, chestCm,
+waistCm, hipsCm, thighCm }` — lengths always stored in **cm**, weight in
+kg; any field may be blank. Values are sanitized to plausible ranges on
+load/import; entries start **blank for every user** (no defaults baked in).
+Legacy daily `body` fields (weight/waist/hips/chest/arms/thighs) seed the
+list on first load, collapsing carried-forward repeats; saving a weekly
+entry mirrors weight/waist/hips/chest/upper-arm/thigh back into that day's
+body fields so summaries and weight trends stay in sync.
+
+- **Entry UI (Analyse → Body):** body diagram (inline SVG silhouette with
+  tape rings at neck, upper arm, chest, waist, hips, thigh) beside a
+  measurement list; tapping a ring or row focuses that field ("tap a
+  measurement to change it"). Guidance text: "Use a soft tape: snug on the
+  skin, not tight", with a per-site hint. **cm / inches toggle**
+  (display-only, persisted as `settings.measurementUnit`; stored cm).
+  Date picker (no future dates), save/edit/delete an entry, history table
+  (tap a date to edit).
+- **Visual tracking:** latest values with change chips vs the previous
+  entry, **waist-hip ratio** (waist ÷ hips, 2 dp) with its change, distance
+  to target weight if set, and a trend line chart per field (weight + each
+  site, last ~26 entries) with first→latest delta. Sparse data shows
+  graceful empty states; never invent values.
+- **Sunday prompt:** on Sunday, if no entry in the last 7 days, Today and
+  Analyse → Body show a Sunday check-in card inviting weight + tape
+  measurements. In Muse this pairs with a proactive Sunday-morning
+  reminder (below); on Claude/browser it is in-app only.
+- **Exports:** measurements are in the JSON backup, CSV columns (neck,
+  upper arm, thigh, waist-hip ratio alongside weight/waist/hips/chest),
+  and copy-for-AI text (Body tab button; appended to Week/Month prompts).
 
 ## Muse milestone notifications (Muse-native)
 
@@ -193,6 +229,10 @@ the tracker first and **only notify when relevant**:
 - **Evening steps check:** if steps are below goal, say how many remain.
 - **Night wrap-up:** list required items still incomplete (detox,
   meditation, Yoga Nidra, dinner) and prompt to send the coach summary.
+- **Sunday measurements:** Sunday morning, ask the user to record weight
+  and tape measurements (neck, upper arm, chest, waist, hips, thigh) in
+  Analyse → Body — only if no entry in the last 7 days; celebrate
+  waist/weight progress vs the previous entry when they log it.
 - **Weekly analysis ready:** once a week, summarise the Week tab (score,
   averages, patterns) in chat.
 - **Monthly analysis ready:** at month end, summarise the Month tab
@@ -207,8 +247,8 @@ estimates as medical advice, and never send tracker data anywhere except
 back to the user (coach summaries remain user-initiated).
 
 Claude artifacts cannot proactively notify: on the Claude/browser targets
-milestones and analysis appear **in-app only** (Analyse tabs, streak
-display). The setting is stored but only Muse acts on it.
+milestones and analysis appear **in-app only** (Analyse tabs incl. the
+Sunday measurements prompt card, streak display). The setting is stored but only Muse acts on it.
 
 ## Summaries and exports
 
@@ -238,7 +278,7 @@ night detox, meditation, yoga nidra, body measurements, mood, and day totals
 (kcal, protein, carbs, fat, fibre, iron, calcium, vit C, B12, B6, caffeine,
 estimated glycemic load).
 
-**JSON backup:** `{ version, settings, entries }` export/import. Import
+**JSON backup:** `{ version, settings, entries, measurements }` export/import. Import
 sanitizes everything (settings first so custom dishes resolve), never trusts
 raw JSON, and merges by date. **Clear day** keeps body measurements.
 **Erase all** deletes entries and settings after confirmation.
