@@ -605,6 +605,27 @@ function mealCard(def) {
   const score = def.id === "lunch" ? lunchScore(d)
     : mealHasFood(meal) ? 1 : 0;
   return itemCard(def.label, def.optional, score, () => {}, (body) => {
+    // 0) Snap-a-meal is a Muse-exclusive feature. This reference /
+    // Claude / browser build deliberately does not implement photo AI:
+    // the button only explains where the real feature lives.
+    const snapBtn = document.createElement("button"); snapBtn.type = "button";
+    snapBtn.className = "btn small snap-meal-btn";
+    snapBtn.textContent = "📷 Snap meal · Muse exclusive";
+    snapBtn.setAttribute("aria-label", `Snap a photo of ${def.label} (Muse exclusive)`);
+    snapBtn.setAttribute("aria-expanded", "false");
+    const snapNote = document.createElement("p");
+    snapNote.className = "snap-meal-note hidden";
+    snapNote.textContent = "📷 Snap-a-meal is exclusive to Muse: open your Muse copy of "
+      + "this tracker, snap or upload a photo of this meal, and Muse identifies the "
+      + "dishes and portions, matches them to the dish database, and lets you confirm "
+      + "or edit quantities before saving. Photo logging isn't available in the "
+      + "Claude/browser version — log this meal with search or the quick chips below.";
+    snapBtn.onclick = () => {
+      const show = snapNote.classList.toggle("hidden") === false;
+      snapBtn.setAttribute("aria-expanded", String(show));
+    };
+    body.append(snapBtn, snapNote);
+
     // 1) Dish search first — the fastest way to log what you ate.
     const search = document.createElement("input");
     search.type = "search"; search.className = "dish-search";
