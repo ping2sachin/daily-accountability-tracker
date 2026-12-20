@@ -8,9 +8,9 @@ import { DISHES, DISH_BY_NAME, dishNutrition } from "./dishes.js";
 
 // ------------------------------------------------------------------ state
 const DEFAULT_SETTINGS = {
-  coachWhatsapp: "", coachEmail: "", customDishes: [], onboarded: false,
+  buddyWhatsapp: "", buddyEmail: "", customDishes: [], onboarded: false,
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
-  includeMeasurementsInSummary: false, // consent: measurements in coach summary ONLY if ticked
+  includeMeasurementsInSummary: false, // consent: measurements in buddy summary ONLY if ticked
   measurementUnit: "cm", // "cm" | "inches" — display only; stored in cm
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
@@ -389,8 +389,9 @@ function sanitizeSettings(raw) {
   const base = structuredClone(DEFAULT_SETTINGS);
   if (!raw || typeof raw !== "object") return base;
   return {
-    coachWhatsapp: String(raw.coachWhatsapp ?? "").slice(0, 20),
-    coachEmail: String(raw.coachEmail ?? "").slice(0, 120),
+    // Legacy keys from before the coach -> buddy rename still load.
+    buddyWhatsapp: String(raw.buddyWhatsapp ?? raw.coachWhatsapp ?? "").slice(0, 20),
+    buddyEmail: String(raw.buddyEmail ?? raw.coachEmail ?? "").slice(0, 120),
     customDishes: sanitizeCustomDishes(raw.customDishes),
     onboarded: raw.onboarded === true,
     milestoneNotifications: raw.milestoneNotifications !== false,
@@ -971,7 +972,7 @@ function measurementsSummaryText() {
     (waistHipRatio(m) ? `, waist-hip ratio ${waistHipRatio(m)}` : ""));
   return `Weekly body measurements (tape, cm):\n${lines.join("\n")}`;
 }
-// Coach-summary measurements block. CONSENT RULE: only ever called when the
+// Buddy-summary measurements block. CONSENT RULE: only ever called when the
 // user has ticked "Include body measurements & weight in WhatsApp/email
 // summary" (settings.includeMeasurementsInSummary, default OFF). Latest entry
 // on/before the summary date, with change vs the previous entry.
@@ -1684,7 +1685,7 @@ function buildSummary(key = selectedDate, opts = {}) {
     `• Meditation ${mark(scoreOf("meditation"))}`,
     `• Yoga Nidra ${mark(scoreOf("yogaNidra"))}`,
   );
-  // Measurements/weight go to the coach ONLY with explicit checkbox consent.
+  // Measurements/weight go to the buddy ONLY with explicit checkbox consent.
   if (settings.includeMeasurementsInSummary === true && opts.measurements !== false) {
     const mLine = measurementSummaryLine(key);
     if (mLine) lines.push(mLine);
@@ -1759,8 +1760,8 @@ async function setIncludeMeasurements(on) {
   try { await persist(); } catch { /* preference applies this session */ }
 }
 function fillSettingsForm() {
-  $("setCoachWhatsapp").value = settings.coachWhatsapp;
-  $("setCoachEmail").value = settings.coachEmail;
+  $("setBuddyWhatsapp").value = settings.buddyWhatsapp;
+  $("setBuddyEmail").value = settings.buddyEmail;
   $("setStepsGoal").value = settings.goals.stepsGoal;
   $("setHotWaterGoal").value = settings.goals.hotWaterGoal;
   $("setBreaksGoal").value = settings.goals.breaksGoal;
@@ -1790,8 +1791,8 @@ function fillSettingsForm() {
 }
 function readSettingsForm() {
   settings = { ...settings,
-    coachWhatsapp: $("setCoachWhatsapp").value.trim(),
-    coachEmail: $("setCoachEmail").value.trim(),
+    buddyWhatsapp: $("setBuddyWhatsapp").value.trim(),
+    buddyEmail: $("setBuddyEmail").value.trim(),
     milestoneNotifications: $("setMilestoneNotifications").checked,
     includeMeasurementsInSummary: $("setIncludeMeasurements").checked,
     goals: {
@@ -1841,7 +1842,7 @@ function bindStaticEvents() {
   };
   $("whatsappBtn").onclick = () => {
     readSettingsForm();
-    const digits = settings.coachWhatsapp.replace(/\D/g, "");
+    const digits = settings.buddyWhatsapp.replace(/\D/g, "");
     const number = digits.length === 10 ? `91${digits}` : digits;
     const url = number
       ? `https://wa.me/${number}?text=${encodeURIComponent(buildSummary())}`
@@ -1852,7 +1853,7 @@ function bindStaticEvents() {
     readSettingsForm();
     const subject = encodeURIComponent(`Daily Accountability — ${prettyDate(selectedDate)}`);
     const body = encodeURIComponent(`${buildSummary()}\n\n--- Weekly ---\n${weeklySummary()}`);
-    location.href = `mailto:${encodeURIComponent(settings.coachEmail)}?subject=${subject}&body=${body}`;
+    location.href = `mailto:${encodeURIComponent(settings.buddyEmail)}?subject=${subject}&body=${body}`;
   };
   $("copySummaryBtn").onclick = async () => { await navigator.clipboard.writeText(buildSummary()); alert("Summary copied."); };
   $("includeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
