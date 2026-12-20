@@ -65,7 +65,11 @@ chat instead — the result must be the same.
    after 7 days and are never part of the daily summary) and that here the
    meal is logged with search or quick chips. Do **not** implement camera
    capture, photo upload, image analysis/annotation or picture-sending in
-   the Claude artifact, and do not promise it.
+   the Claude artifact, and do not promise it. Likewise there is no
+   dish-correction learning here: a dish missing from the database is
+   added only as a **manual custom dish with user-entered values** — do
+   not claim web research or auto-calculated nutrition for new dishes on
+   this target (that learning loop is Muse-only).
 5. **Analyse with Claude (primary, Claude-native):** the Analyse buttons
    read "Analyse … with Claude" and call Claude from inside the artifact
    (e.g. `window.claude.complete` where available), sending only the period
@@ -93,7 +97,9 @@ chat instead — the result must be the same.
    lunch main alone shows partial + "Air fried veggies - not had"; search
    "oats" finds oats upma; every meal card's 📷 Snap meal button shows the
    Muse-exclusive explanation including annotation + separate Send picture
-   to buddy (no camera/upload/photo AI/annotation/picture-sending here);
+   to buddy (no camera/upload/photo AI/annotation/picture-sending here,
+   and a custom dish asks the user for its values — no web-research
+   claim);
    Analyse Day/Week/Month/Body/Run tabs render with
    empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; **measurement consent checkbox unticked
