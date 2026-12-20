@@ -22,7 +22,8 @@ passwords in chat.
 ## Steps for the Muse agent
 
 1. **Read the repo.** At minimum: `README.md`, `SPEC.md`, this file, and the
-   reference implementation `index.html`, `styles.css`, `app.js`, `dishes.js`.
+   reference implementation `index.html`, `styles.css`, `app.js`, `run.js`
+   (live GPS runs), `body.js` (weekly measurements/weight), `dishes.js`.
    The spec is authoritative for behaviour; the code is the reference for
    layout, scoring, dish data and summary formats. Note (found in onboarding
    testing): some GitHub read tools return a "successfully downloaded"
@@ -42,7 +43,7 @@ passwords in chat.
    - The full dish database from `dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
-   - Analyse tab with Day | Week | Month | Body segmented tabs per SPEC.md
+   - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
      (Body = weekly weight/tape measurements: SVG body diagram with tape
      rings, cm/inches toggle stored in cm, latest-vs-previous chips,
      waist-hip ratio, per-site trend charts, history, Sunday prompt card)
@@ -70,11 +71,19 @@ passwords in chat.
    Muse except summaries/exports the user explicitly sends or downloads.
    No external backend, no third-party database, no login, no API keys.
 4. **Apple Health (Muse-native extra):** if the user connects Apple Health,
-   auto-fill today's steps and latest weight from it, showing source and
-   date, with a sync/refresh action and a sensible daily sync. Manual entry
-   must always remain available, and a manual edit must never be silently
-   overwritten by a later sync. If Apple Health is not connected or has no
+   auto-fill today's steps and sync weight from Apple HealthKit, showing
+   source ("Apple Health" vs "manual") and date, with a sync/refresh action
+   and a sensible daily sync. Weight can always be entered manually instead
+   (Body tab or Today card), and a manual weight must never be silently
+   overwritten by a later HealthKit sync — skip that date and say so.
+   (Reference app: `window.__trackerApplyHealthWeight(date, kg)` implements
+   exactly this rule; `body.js` `applyHealthWeight`/`saveManualWeight`.) If Apple Health is not connected or has no
    data, say so plainly and keep manual entry — do not pretend it is synced.
+   **Workouts/runs:** also sync Apple Health workouts; match a workout to a
+   saved GPS/manual run by date/time and attach avg/max heart rate (and
+   reconcile distance only with the user's knowledge — never silently
+   overwrite a GPS run's distance or a manual entry). If no workout has
+   synced, say so; live HR during a run is not available to a web space.
 5. **Milestone notifications (Muse-native):** offer to set up scheduled
    check-ins per SPEC.md's "Muse milestone notifications" section —
    morning start, pre-lunch air-fried veggies reminder, evening steps
@@ -99,7 +108,17 @@ passwords in chat.
    - Dish search: "oats" returns oats upma and the full oats range;
      "uppittu" returns upma varieties; "air fried" finds air-fried veggies;
      add-your-own-dish saves and is searchable after reload.
-   - Analyse Day/Week/Month/Body tabs render (sparse-data empty states
+   - Live run tracking (Analyse → Run + Start-a-run card under Movement)
+     per SPEC.md: GPS start/pause/resume/finish, live distance/pace/
+     splits/GPS strength/route canvas, manual entry, history, weekly
+     trend. Verify the GPS permission flow on the user's phone (allow
+     location, short outdoor test walk/run, distance moves, splits and
+     route appear, finish saves). State the limits plainly: HR is not
+     live (attach from Apple Health after), locking the screen may pause
+     GPS so keep it on, route stays in the sandbox and never goes to the
+     buddy (runs in summary only via its own default-off checkbox,
+     distance/time/pace only).
+   - Analyse Day/Week/Month/Body/Run tabs render (sparse-data empty states
      included); a saved measurement shows on the diagram/list with delta
      chips and waist-hip ratio, cm/inches toggle converts display only,
      totals move when a meal is logged, month heatmap tap opens that day;
