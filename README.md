@@ -160,3 +160,7 @@ Any static file server works, e.g. `python3 -m http.server 8000`, then open
 
 MIT - see [LICENSE](LICENSE). Fork it, build your own copy in Muse or
 Claude, and make it yours.
+
+## Author
+
+Built by [Sachin Kumar](https://www.linkedin.com/in/sachin-kumar-qcom) - connect on LinkedIn.
