@@ -1,151 +1,112 @@
-# Daily Accountability Tracker — GitHub Pages + Supabase
+# Daily Accountability Tracker
 
-A daily health/nutrition accountability tracker you fully own: static
-frontend on GitHub Pages (no build step), Supabase for login + Postgres.
-Each user's data is private to their account, enforced by database
-row-level security (RLS) — not just hidden in the UI.
+A daily health and nutrition accountability tracker: tick off water, meals,
+steps, workout and night routine in under a minute a day, see a
+macro/micro-nutrient dashboard with an estimated glycemic-load curve, and send
+the day's summary to your coach on WhatsApp.
 
-Features: 9 required daily items with partial credit (⚠️ for partial),
-optional items excluded from the percentage, meal logging with quick chips
-and a searchable 244-dish Indian / South Indian / continental / fruit / nut
-database, roti & katori counters, recent-foods shortcuts, body measurements
-carried forward, mood, Dashboard with macro/micro bars, weekly averages,
-estimated glycemic-load curve and 7-day bars, weight trend, streaks,
-past-day editing, WhatsApp/email summaries, CSV (Excel) export, JSON
-backup export/import, and a "Copy for AI analysis" button (no API keys in
-the frontend). Nutrition and glycemic-load numbers are rough food-based
-estimates, not medical advice or measured blood sugar/insulin.
+**There is no backend, no database service and no login of our own.** The app
+runs natively inside the AI assistant you already use — **Claude** or
+**Muse** — and your entries, measurements, coach details and custom dishes
+stay in *your own* Claude account, Muse sandbox, or browser. Nobody else,
+including the person who shared this repo with you, can see them.
 
-## Architecture
+## The fork-and-onboard model
 
-```
-Browser (GitHub Pages, static HTML/CSS/JS)
-   │  Supabase JS client, public anon key
-   ▼
-Supabase Auth (email magic link + Google OAuth)
-Supabase Postgres ── profiles, daily_entries
-                     RLS: auth.uid() = owner on every policy
-```
+This GitHub repository is the single source of truth for the app. To use it:
 
-There is no server to run and no build step. The app works from a repo
-subpath (`https://<user>.github.io/<repo>/`) because all asset paths are
-relative.
+1. **Fork this repository** to your own GitHub account (or just keep the link
+   handy — forking means updates and your own tweaks stay under your control).
+2. **Pick your platform** and follow its onboarding file. In both cases you
+   connect your assistant to GitHub (or paste the repo link) and ask it to
+   follow the onboarding instructions in this repo:
+   - **Muse:** read [ONBOARDING-MUSE.md](ONBOARDING-MUSE.md) — it contains
+     the exact prompt to paste to your Muse.
+   - **Claude:** read [ONBOARDING-CLAUDE.md](ONBOARDING-CLAUDE.md) — same, for
+     Claude.
+3. Your assistant builds **your own private copy** inside your Claude/Muse
+   from this code and [SPEC.md](SPEC.md). From then on it is yours: your
+   data, your settings, your coach's number — none of it is baked into the
+   code and none of it leaves your sandbox.
 
-## Setup (one time, ~15 minutes)
+There is no shared server and no shared instance where everyone logs in. Each
+person's copy is independent, which is exactly what keeps the data private.
 
-### 1. Create the Supabase project
+## Privacy model
 
-1. Sign up at <https://supabase.com> and create a new project (free tier is fine).
-2. In the project, open **SQL Editor → New query**, paste the contents of
-   [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-   This creates `profiles` and `daily_entries`, enables RLS with per-user
-   select/insert/update/delete policies, indexes, and a trigger that
-   creates a blank profile row for each new user.
-3. Open **Project Settings → API** and note the **Project URL** and the
-   **anon public** key.
+- No accounts, passwords, API keys or third-party backends anywhere in this
+  repo.
+- In Claude, data is stored with Claude artifact persistent storage
+  (`window.storage`, `shared=false`), so it is private to each user's Claude
+  account.
+- In Muse, data is stored in the user's own Muse sandbox database; Apple
+  Health steps/weight can sync in through Muse with manual fallback.
+- Opened as a plain web page, the same code falls back to browser
+  `localStorage` on that device.
+- The only time data leaves is when *you* tap Send (WhatsApp/email summary to
+  your coach) or download an export.
 
-### 2. Configure auth in Supabase
+## Features
 
-1. **Authentication → Providers → Email**: enabled by default (magic links).
-2. **Authentication → Providers → Google**: enable it and paste a Google
-   OAuth client ID/secret. Create those in Google Cloud Console
-   (APIs & Services → Credentials → OAuth client ID → Web application),
-   with the authorized redirect URI Supabase shows you
-   (`https://<project-ref>.supabase.co/auth/v1/callback`).
-3. **Authentication → URL Configuration**:
-   - **Site URL**: your GitHub Pages URL, e.g.
-     `https://<your-github-username>.github.io/daily-accountability-tracker/`
-   - **Redirect URLs**: add the same URL (and `http://localhost:8000/` if
-     you test locally). Magic-link and Google sign-in return here.
+- **9 required daily goals** with partial credit (half-done counts, shown
+  amber ⚠️): hot water, jeera water, breakfast, lunch, dinner, steps, night
+  detox, meditation, yoga nidra.
+- **Air-fried veggies are mandatory before lunch** — lunch is only complete
+  with the veggies plus a lunch main; either alone is half credit.
+- Optional items that never hurt your percentage: midday/evening snacks,
+  workout (running 1K/2K/3K/custom, functional, strength, burpees), calf
+  raises and eye-blinking breaks, supplements, soaked nuts, neuro mints
+  (macro/micro tracking only, never in summaries).
+- **700+ dish database** — North/South Indian, Karnataka, Maharashtrian,
+  Gujarati, Punjabi, Bengali, Kerala, Andhra/Telangana, chaat, sweets,
+  fruits, nuts, dairy, eggs, meat/fish, continental, Chinese, beverages,
+  millets and protein foods — with serving, kcal, protein, carbs, fat, fibre
+  and glycemic-load estimates, alias-aware search (uppittu, avalakki, badam,
+  beeda…), recent-foods shortcuts and **add-your-own-dish** for anything
+  missing.
+- Meal quick chips, roti/katori counters, meal times, notes, body weight and
+  measurements carried forward, mood, past-day viewing/editing.
+- **Dashboard:** macro/micro bars vs an average Indian man/woman reference,
+  per-meal tables, weekly averages, food-first supplement ideas, estimated
+  sugar/insulin (glycemic-load) curve by meal time, 7-day GL bars, weight
+  trend, streak (80%+) and week score.
+- **Send & export:** WhatsApp summary to your coach, email summary (daily and
+  weekly), copy summary, copy-for-AI-analysis prompt, CSV (Excel) export,
+  JSON backup export/import, clear day, erase all data.
 
-### 3. Fill in `config.js`
+Nutrition figures are rough estimates for a typical serving — tracking aids,
+not medical advice. Glycemic-load/insulin curves are food-based estimates, not
+measurements.
 
-Edit [`config.js`](config.js) with your Project URL and anon key:
+## Repo layout
 
-```js
-export const SUPABASE_URL = "https://<project-ref>.supabase.co";
-export const SUPABASE_ANON_KEY = "<anon public key>";
-```
+| Path | What it is |
+| --- | --- |
+| `index.html`, `styles.css`, `app.js`, `dishes.js` | The app. No build step; runs as-is in a browser, as a Claude artifact, and as the reference implementation for a Muse space. `app.js` contains the storage adapter (Claude storage → browser storage → in-memory). |
+| `SPEC.md` | Platform-neutral product spec: scoring, meals, dashboard maths, summary/export formats, privacy rules. Both onboarding flows build from this. |
+| `ONBOARDING-MUSE.md` | Instructions for a Muse agent + the exact prompt a user pastes. |
+| `ONBOARDING-CLAUDE.md` | Instructions for Claude + the exact prompt a user pastes. |
+| `AGENTS.md` | Pointer file for any coding agent opening this repo. |
+| `tools/build-claude-artifact.py` | Inlines CSS/JS/dishes into one self-contained `dist/claude-artifact.html` for publishing as a Claude artifact. |
 
-Commit this file — see the security notes below for why the anon key is
-safe to publish and which key must never be published.
+## Updating
 
-### 4. Create the GitHub repo and push
+1. In your fork, pull the latest changes from the upstream repo
+   (**Sync fork** on GitHub, or `git pull upstream main`).
+2. Ask your assistant to re-sync your copy, e.g. in Muse: *"My tracker repo
+   has updates — follow the update section of ONBOARDING-MUSE.md and apply
+   them without losing my data."* In Claude, republish the artifact from the
+   updated files (see ONBOARDING-CLAUDE.md).
+3. Your data is stored separately from the code, so updates never wipe your
+   history. Export a JSON backup first if you want belt and braces.
 
-```bash
-git init
-git add .
-git commit -m "Daily Accountability Tracker"
-git branch -M main
-git remote add origin https://github.com/<your-github-username>/daily-accountability-tracker.git
-git push -u origin main
-```
+## Local preview
 
-### 5. Enable GitHub Pages
+Any static file server works, e.g. `python3 -m http.server 8000`, then open
+`http://localhost:8000/`. Data is kept in that browser's local storage.
 
-In the repo: **Settings → Pages → Build and deployment → Source:
-GitHub Actions**. The included workflow
-([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) deploys on
-every push to `main`. After the first run, your app is live at
-`https://<your-github-username>.github.io/daily-accountability-tracker/`.
+## Licence
 
-On iPhone: open that URL in Safari → Share → **Add to Home Screen** to use
-it like an app. No compiling, no App Store.
-
-### Local preview
-
-```bash
-python3 -m http.server 8000   # then open http://localhost:8000
-```
-
-Add `?demo` to the URL for a local-only demo mode (data in browser
-localStorage, no login) — handy for previewing before Supabase is set up.
-If `config.js` still has placeholders, the app shows a setup banner
-instead of a broken login.
-
-## Security notes
-
-- **Anon key is public by design.** It only identifies the project. Every
-  table has RLS enabled and policies require `auth.uid()` to match the row
-  owner, so a signed-in user can only ever read/write their own rows, and
-  unauthenticated requests can access nothing (no `anon` policies).
-- **Never put the `service_role` key in this repo or any frontend code.**
-  It bypasses RLS completely. It belongs only on a trusted server.
-- **No personal data is baked in.** Coach WhatsApp number, email and goals
-  are per-user settings stored in that user's own `profiles` row, blank by
-  default. The dish database contains only generic nutrition estimates.
-- Imported JSON backups are sanitized/coerced before use, and rendered
-  values are HTML-escaped.
-- Users can export (CSV/JSON) and erase all of their data from
-  Settings & export. Deleting a Supabase auth user cascades to their rows.
-
-## Connecting Muse later (Apple Health sync, analysis)
-
-Once this is hosted, Muse can talk to your Supabase project through its
-REST API as a custom connector, so Jarvis can e.g. push Apple Health
-steps/weight into today's `daily_entries` row or read your week for
-analysis — your app and data stay under your control:
-
-- Base URL: `https://<project-ref>.supabase.co/rest/v1/`
-- Tables: `daily_entries` (filter `entry_date=eq.YYYY-MM-DD`),
-  `profiles`. The `data` jsonb column holds the checklist payload;
-  `completion_percent` and `items_done` are denormalised for quick queries.
-- Auth: use a dedicated Supabase user for the connector and sign in via
-  Supabase Auth to get a JWT (RLS then scopes it to that user), or — only
-  inside Muse's secure credential store, never in this repo — the
-  `service_role` key. Prefer the scoped-user JWT.
-- Apple Health itself is read by Muse on your iPhone; the connector just
-  writes the synced steps/weight into Supabase. Manual edits in the app
-  remain the source of truth if you change a value afterwards.
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `index.html` | Page shell: auth view, checklist/dashboard/settings tabs |
-| `app.js` | App logic: auth, state, scoring, dashboard, summaries, export |
-| `dishes.js` | 244-dish database with rough nutrition estimates |
-| `styles.css` | Mobile-first styling |
-| `config.js` / `config.example.js` | Supabase URL + anon key (placeholders until you fill them) |
-| `supabase/schema.sql` | Tables, RLS policies, indexes, triggers |
-| `.github/workflows/pages.yml` | Deploy to GitHub Pages on push to `main` |
+Licence to be added by the repository owner (placeholder). Until then, all
+rights reserved by the owner; forking for personal use with your own
+Claude/Muse is the intended use.
