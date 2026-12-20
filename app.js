@@ -27,7 +27,7 @@ const MEALS = [
   { id: "middaySnack", label: "Midday snack", defaultTime: "11:00", optional: true,
     chips: ["Fruit", "Buttermilk", "Roasted chana", "Coffee / tea with Sugarfree Gold", "Protein shake"] },
   { id: "lunch", label: "Lunch", defaultTime: "13:30",
-    chips: ["Jowar roti + coconut chutney", "Jowar roti + sabzi", "Curd rice (sautéed)", "Protein shake"] },
+    chips: ["Sautéed vegetables", "Jowar roti + coconut chutney", "Jowar roti + sabzi", "Curd rice (sautéed)", "Protein shake"] },
   { id: "eveningSnack", label: "Evening snack", defaultTime: "17:00", optional: true,
     chips: ["Sprouts", "Roasted makhana", "Coffee / tea with Sugarfree Gold", "Protein shake"] },
   { id: "dinner", label: "Dinner", defaultTime: "20:00",
@@ -45,6 +45,7 @@ const CHIP_DISHES = {
   "Jowar roti + coconut chutney": [["Coconut chutney", 1]],
   "Jowar roti + sabzi": [["Sabzi (generic)", 1]],
   "Curd rice (sautéed)": [["Curd rice (sautéed)", 1]],
+  "Sautéed vegetables": [["Sautéed vegetables", 1]],
   "Akki roti + coconut chutney": [["Coconut chutney", 1]],
   "Akki roti + sabzi": [["Sabzi (generic)", 1]],
 };
@@ -81,12 +82,12 @@ function download(filename, text, type = "text/plain") {
 
 // ------------------------------------------------------------------ day model
 function emptyMeal(def) {
-  return { chips: [], dishes: [], notes: "", time: def.defaultTime, rotis: 0, katoris: 0, sauteedVeg: false };
+  return { chips: [], dishes: [], notes: "", time: def.defaultTime, rotis: 0, katoris: 0 };
 }
 function emptyDay() {
   const meals = {}; for (const m of MEALS) meals[m.id] = emptyMeal(m);
   return {
-    hotWater: 0, jeeraWater: false, meals, steps: 0,
+    hotWater: 0, jeeraWater: false, airFriedVeggies: false, meals, steps: 0,
     workout: { types: [], runKm: null, burpees: 0, notes: "" },
     calfRaises: 0, eyeBlinking: 0, supplements: false, soakedNuts: false,
     neuroMints: 0, nightDetox: false, meditation: false, yogaNidra: false,
@@ -131,8 +132,13 @@ function sanitizeDay(raw) {
     meal.notes = String(m.notes ?? "").slice(0, 500);
     meal.time = /^\d{2}:\d{2}$/.test(m.time) ? m.time : def.defaultTime;
     meal.rotis = num(m.rotis); meal.katoris = num(m.katoris);
-    meal.sauteedVeg = bool(m.sauteedVeg);
   }
+  // Air-fried veggies replaced sautéed vegetables as the mandatory pre-lunch
+  // item; map the old lunch.sauteedVeg flag onto it so past entries keep
+  // their lunch completion instead of dropping to partial.
+  day.airFriedVeggies = bool(raw.airFriedVeggies)
+    || bool(raw.meals?.lunch?.airFriedVeggies)
+    || bool(raw.meals?.lunch?.sauteedVeg);
   return day;
 }
 function getDay(key) {
@@ -215,15 +221,24 @@ function searchDishes(query, limit = 25) {
 
 // ------------------------------------------------------------------ scoring
 function mealHasFood(meal) { return meal.chips.length > 0 || meal.dishes.length > 0; }
+// Lunch is one of the 9 required items, split in half: mandatory air-fried
+// veggies before lunch (0.5) + a lunch main (0.5). Sautéed vegetables and a
+// protein shake are sides/extras, so neither counts as the main on its own.
+function lunchHasMain(meal) {
+  return meal.chips.some((c) => c !== "Protein shake" && c !== "Sautéed vegetables")
+    || meal.dishes.some((d) => !/^(air fried vegetables|sautéed vegetables)$/i.test(d.name))
+    || meal.rotis > 0;
+}
+function lunchScore(d) {
+  return (d.airFriedVeggies ? 0.5 : 0) + (lunchHasMain(d.meals.lunch) ? 0.5 : 0);
+}
 function requiredScores(d) {
   const g = goals();
-  const lunch = d.meals.lunch;
-  const lunchMain = lunch.chips.some((c) => c !== "Protein shake") || lunch.dishes.length > 0 || lunch.rotis > 0;
   return [
     { id: "hotWater", label: "Hot water", score: clamp01(d.hotWater / (g.hotWaterGoal || 2)) },
     { id: "jeera", label: "Jeera water", score: d.jeeraWater ? 1 : 0 },
     { id: "breakfast", label: "Breakfast", score: mealHasFood(d.meals.breakfast) ? 1 : 0 },
-    { id: "lunch", label: "Lunch", score: (lunch.sauteedVeg ? 0.5 : 0) + (lunchMain ? 0.5 : 0) },
+    { id: "lunch", label: "Lunch", score: lunchScore(d) },
     { id: "dinner", label: "Dinner", score: mealHasFood(d.meals.dinner) ? 1 : 0 },
     { id: "steps", label: "Steps", score: clamp01(d.steps / (g.stepsGoal || 5000)) },
     { id: "nightDetox", label: "Night detox", score: d.nightDetox ? 1 : 0 },
@@ -260,7 +275,7 @@ const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "fibre", "gl", "iron", "ca
 const zeroNutrition = () => Object.fromEntries(NUTRIENTS.map((n) => [n, 0]));
 function addNutrition(acc, n) { for (const k of NUTRIENTS) acc[k] += n[k] || 0; return acc; }
 
-function mealNutrition(meal, mealId) {
+function mealNutrition(meal, mealId, includeAirFriedVeggies = false) {
   const total = zeroNutrition();
   for (const chip of meal.chips)
     for (const [name, servings] of CHIP_DISHES[chip] || []) {
@@ -271,8 +286,9 @@ function mealNutrition(meal, mealId) {
     const dish = dishByName(name);
     if (dish) addNutrition(total, dishNutrition(dish, servings));
   }
-  if (meal.sauteedVeg)
-    addNutrition(total, dishNutrition(dishByName("sautéed vegetables"), 1));
+  if (includeAirFriedVeggies
+      && !meal.dishes.some((d) => /^air fried vegetables$/i.test(d.name)))
+    addNutrition(total, dishNutrition(dishByName("air fried vegetables"), 1));
   if (meal.rotis > 0) {
     const rotiName = mealId === "lunch" ? "jowar roti" : mealId === "dinner" ? "akki roti" : "wheat roti / chapati";
     addNutrition(total, dishNutrition(dishByName(rotiName), meal.rotis));
@@ -284,7 +300,7 @@ function mealNutrition(meal, mealId) {
 function dayNutrition(d) {
   const perMeal = {}; const total = zeroNutrition();
   for (const def of MEALS) {
-    perMeal[def.id] = mealNutrition(d.meals[def.id], def.id);
+    perMeal[def.id] = mealNutrition(d.meals[def.id], def.id, def.id === "lunch" && d.airFriedVeggies);
     addNutrition(total, perMeal[def.id]);
   }
   if (d.neuroMints > 0) { // macros/micros only; never in WhatsApp summary
@@ -553,8 +569,7 @@ function showCustomDishForm(container, presetName, meal) {
 
 function mealCard(def) {
   const d = day(); const meal = d.meals[def.id];
-  const score = def.id === "lunch"
-    ? (meal.sauteedVeg ? 0.5 : 0) + ((meal.chips.some((c) => c !== "Protein shake") || meal.dishes.length || meal.rotis > 0) ? 0.5 : 0)
+  const score = def.id === "lunch" ? lunchScore(d)
     : mealHasFood(meal) ? 1 : 0;
   return itemCard(def.label, def.optional, score, () => {}, (body) => {
     // 1) Dish search first — the fastest way to log what you ate.
@@ -611,13 +626,6 @@ function mealCard(def) {
     chipLabel.textContent = "Quick add — tap what you had";
     body.appendChild(chipLabel);
     const chips = document.createElement("div"); chips.className = "chips";
-    if (def.id === "lunch") {
-      const veg = document.createElement("button"); veg.type = "button";
-      veg.className = "chip must" + (meal.sauteedVeg ? " on" : "");
-      veg.textContent = "Sautéed vegetables (must-have)";
-      veg.onclick = () => { meal.sauteedVeg = !meal.sauteedVeg; changed(); };
-      chips.appendChild(veg);
-    }
     for (const chip of def.chips) {
       const b = document.createElement("button"); b.type = "button";
       b.className = "chip" + (meal.chips.includes(chip) ? " on" : "");
@@ -629,8 +637,10 @@ function mealCard(def) {
       chips.appendChild(b);
     }
     body.appendChild(chips);
-    if (def.id === "lunch" && !meal.sauteedVeg)
-      body.appendChild(noteEl("⚠️ Sautéed vegetables not had yet — lunch is half done"));
+    if (def.id === "lunch" && lunchHasMain(meal) && !d.airFriedVeggies)
+      body.appendChild(noteEl("⚠️ Air fried veggies not had yet — mandatory before lunch, so lunch is half done"));
+    else if (def.id === "lunch" && d.airFriedVeggies && !lunchHasMain(meal))
+      body.appendChild(noteEl("Air fried veggies done ✓ — add a lunch main to complete lunch"));
 
     const recent = recentFoods(def.id);
     if (recent.length) {
@@ -645,7 +655,7 @@ function mealCard(def) {
       body.appendChild(row);
     }
 
-    const n = mealNutrition(meal, def.id);
+    const n = mealNutrition(meal, def.id, def.id === "lunch" && d.airFriedVeggies);
     if (n.kcal > 0) {
       const note = noteEl(`~${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · sugar impact: ${glRating(n.gl)} (GL ${round(n.gl, 1)})`);
       note.classList.add("good"); body.appendChild(note);
@@ -709,6 +719,12 @@ function renderChecklist() {
 
   // ---- Meals: lunch & dinner, snacks tucked as optional
   root.appendChild(sectionTitle("🍽️ Meals", "lunch & dinner"));
+  root.appendChild(itemCard("Air fried veggies (before lunch)", false,
+    d.airFriedVeggies ? 1 : 0, toggle("airFriedVeggies"),
+    (body) => {
+      if (!d.airFriedVeggies)
+        body.appendChild(noteEl("Mandatory before lunch — half of the lunch goal"));
+    }, "mandatory before lunch"));
   root.appendChild(meal("lunch"));
   root.appendChild(optionalGroup("Snacks (optional) — midday & evening",
     [meal("middaySnack"), meal("eveningSnack")]));
@@ -1012,7 +1028,6 @@ function buildSummary(key = selectedDate) {
   const d = getDay(key); const g = goals();
   const { pct, done, total, scores } = completion(d);
   const scoreOf = (id) => scores.find((s) => s.id === id)?.score ?? 0;
-  const lunch = d.meals.lunch;
   const workoutParts = [];
   if (d.workout.types.includes("running")) workoutParts.push(`Running${d.workout.runKm ? ` ${d.workout.runKm} km` : ""}`);
   if (d.workout.types.includes("functional")) workoutParts.push("Functional training");
@@ -1031,8 +1046,8 @@ function buildSummary(key = selectedDate) {
     const meal = d.meals[def.id];
     const text = mealSummaryLine(def, meal);
     if (def.id === "lunch") {
+      lines.push(`• Air fried veggies (before lunch) - ${d.airFriedVeggies ? "had ✅" : "not had ❌"}`);
       lines.push(`• Lunch - ${text || "not logged"} ${mark(scoreOf("lunch"))}`);
-      lines.push(`  Sautéed vegetables - ${lunch.sauteedVeg ? "had ✅" : "not had ❌"}`);
     } else if (def.optional) {
       lines.push(`• ${def.label} - ${text || "skipped"} (optional)`);
     } else {
@@ -1069,7 +1084,7 @@ function weeklySummary() {
 function csvExport() {
   const header = ["Date", "Completion %", "Items done", "Hot water", "Jeera water",
     ...MEALS.flatMap((m) => [m.label, `${m.label} kcal`, `${m.label} protein g`]),
-    "Sautéed vegetables", "Rotis (lunch)", "Rotis (dinner)", "Steps", "Workout", "Running (km)", "Burpees",
+    "Air fried veggies (before lunch)", "Sautéed vegetables", "Rotis (lunch)", "Rotis (dinner)", "Steps", "Workout", "Running (km)", "Burpees",
     "Calf raise rounds", "Eye blinking rounds", "Supplements", "Soaked nuts", "Neuro mints",
     "Night detox", "Meditation", "Yoga Nidra", "Weight (kg)", "Waist (cm)", "Hips (cm)", "Chest (cm)",
     "Arms (cm)", "Thighs (cm)", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
@@ -1081,7 +1096,10 @@ function csvExport() {
     return [key, pct, done, d.hotWater, d.jeeraWater ? "yes" : "no",
       ...MEALS.flatMap((def) => [mealSummaryLine(def, d.meals[def.id]),
         Math.round(perMeal[def.id].kcal), round(perMeal[def.id].protein, 1)]),
-      d.meals.lunch.sauteedVeg ? "yes" : "no", d.meals.lunch.rotis, d.meals.dinner.rotis,
+      d.airFriedVeggies ? "yes" : "no",
+      (d.meals.lunch.chips.includes("Sautéed vegetables")
+        || d.meals.lunch.dishes.some((x) => /^sautéed vegetables$/i.test(x.name))) ? "yes" : "no",
+      d.meals.lunch.rotis, d.meals.dinner.rotis,
       d.steps, d.workout.types.join("; "), d.workout.runKm ?? "", d.workout.burpees,
       d.calfRaises, d.eyeBlinking, d.supplements ? "yes" : "no", d.soakedNuts ? "yes" : "no",
       d.neuroMints, d.nightDetox ? "yes" : "no", d.meditation ? "yes" : "no", d.yogaNidra ? "yes" : "no",
