@@ -30,7 +30,7 @@ passwords in chat.
    - Today-first home: progress ring + %, "x of 9 goals done", streak/week
      score, 7-day strip, date picker (past days editable, no future days).
    - Checklist grouped Morning → Meals → Movement → Health extras → Night,
-     large one-tap tick targets, bottom tab bar (Today / Dashboard / Send /
+     large one-tap tick targets, bottom tab bar (Today / Analyse / Send /
      Settings). Optional items collapsed/de-emphasised.
    - All 9 required items and scoring exactly as SPEC.md, including partial
      credit and the **mandatory air-fried veggies before lunch** gate
@@ -38,10 +38,15 @@ passwords in chat.
    - The full dish database from `dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
-   - Dashboard, WhatsApp/email summaries, copy-for-AI-analysis, CSV export,
+   - Analyse tab with Day | Week | Month segmented tabs per SPEC.md
+     (day insights + per-meal table + GL curve; week charts/averages/
+     patterns; month heatmap calendar, most-logged foods, streaks, weight
+     change), WhatsApp/email summaries, copy-for-AI-analysis per period,
+     CSV export,
      JSON backup export/import, clear day, erase all — per SPEC.md formats.
    - Settings (coach WhatsApp/email, goals, target weight, nutrient
-     reference, custom dishes) starting **blank/default**. Never bake in the
+     reference, custom dishes, milestone-notifications toggle) starting
+     **blank/default**. Never bake in the
      repo owner's or any other person's data, phone number or links.
 3. **Storage:** use the space's sandbox database. Store settings and daily
    entries per SPEC.md's adapter contract (one JSON blob shape or equivalent
@@ -54,9 +59,20 @@ passwords in chat.
    must always remain available, and a manual edit must never be silently
    overwritten by a later sync. If Apple Health is not connected or has no
    data, say so plainly and keep manual entry — do not pretend it is synced.
-5. **First run:** welcome card explaining the 9 goals, that data stays in
+5. **Milestone notifications (Muse-native):** offer to set up scheduled
+   check-ins per SPEC.md's "Muse milestone notifications" section —
+   morning start, pre-lunch air-fried veggies reminder, evening steps
+   check, night incomplete-items nudge + coach-summary prompt, weekly
+   analysis ready, monthly analysis ready — each reading the tracker data
+   first and notifying only when relevant (never nag about done items).
+   Celebrate milestones as they happen: 3/7/14/30-day streaks, first 100%
+   day, full week/month logged, steps-goal streaks, weight milestones
+   toward target. Agree times/quiet hours with the user, respect the
+   `milestoneNotifications` setting (off = no nudges), keep messages short
+   and kind, and never send tracker data anywhere except back to the user.
+6. **First run:** welcome card explaining the 9 goals, that data stays in
    their Muse, and to add their coach's WhatsApp number in Settings.
-6. **Verify before handing over:**
+7. **Verify before handing over:**
    - 9 required items; percentage includes partial credit; optional items
      excluded.
    - Lunch alone = partial with "Air fried veggies - not had"; veggies alone
@@ -64,13 +80,16 @@ passwords in chat.
    - Dish search: "oats" returns oats upma and the full oats range;
      "uppittu" returns upma varieties; "air fried" finds air-fried veggies;
      add-your-own-dish saves and is searchable after reload.
-   - Dashboard totals move when a meal is logged; WhatsApp summary preview
+   - Analyse Day/Week/Month tabs render (sparse-data empty states included),
+     totals move when a meal is logged, month heatmap tap opens that day;
+     WhatsApp summary preview
      matches SPEC.md format and order; CSV/JSON export downloads.
    - Settings and entries persist across reload; erase-all works.
    - No personal data anywhere in the built copy.
-7. **Hand over** with a short tour: how to tick a day, where to set the coach
-   number, how Send works, and that they can ask you in chat to analyse their
-   week from their entries.
+8. **Hand over** with a short tour: how to tick a day, where to set the coach
+   number, how Send works, the Day/Week/Month Analyse tabs, the milestone
+   notifications you set up (and how to turn them off), and that they can
+   ask you in chat to analyse their day, week or month from their entries.
 
 ## Applying updates later
 
