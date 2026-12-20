@@ -28,7 +28,12 @@ without changing the user-visible rules.
   never present them as medical measurements or advice.
 - **Meal photos (Muse-exclusive, see below)** are stored only in the
   individual user's own Muse sandbox and are **auto-deleted after 7 days**
-  (weekly retention; the logged dishes/nutrition remain). A photo is never
+  (weekly retention; the logged dishes/nutrition remain). Users who want a
+  shorter leash can turn on **"Auto-clear meal photos at end of day"**
+  (Settings toggle, **default OFF**): previous days' photos are then deleted
+  automatically on app open / when a new day starts, and a **"Clear today's
+  photos"** button removes the current day's photos on demand — logged
+  dishes always remain either way. A photo is never
   auto-sent, never included in the daily accountability summary/export, and
   is shared only when the user explicitly taps that meal's separate
   **Send picture to buddy** button. The user can also delete a saved meal
@@ -172,6 +177,18 @@ per-meal **Send picture to buddy** button, tapped explicitly for that meal;
 no standing consent carries over to other meals or future photos. The user
 can view and **delete** a saved meal photo at any time; deleting the photo
 does not delete the logged dishes. Erase-all removes photos immediately too.
+
+Optional daily auto-clear: Settings has an **"Auto-clear meal photos at
+end of day"** toggle (`settings.autoClearMealPhotosDaily`, **default OFF**).
+The 7-day auto-deletion above is the baseline and always applies; turning
+this toggle on shortens retention to the current day — on app open and
+whenever a new day starts, the original and annotated photos from all
+previous days are deleted automatically, while their logged dishes,
+portions and nutrition remain. Turning it on also surfaces a **"Clear
+today's photos"** button (Settings and/or the meal-photo area) that deletes
+the current day's meal photos immediately on tap, again keeping the logged
+dishes. Neither action asks for confirmation per photo — the toggle/button
+tap is the consent — and neither ever sends a photo anywhere.
 
 ## Dish database
 
@@ -454,7 +471,11 @@ raw JSON, and merges by date. **Clear day** keeps body measurements and runs.
 Buddy WhatsApp number, buddy/summary email, **include-measurements-in-
 summary consent checkbox (default off; same control on Send tab and in
 Settings)**, **include-runs-in-summary consent checkbox (default off;
-distance/time/pace only, never route)**, steps goal (default 5,000), hot
+distance/time/pace only, never route)**, **"Auto-clear meal photos at end
+of day" toggle (default off; Muse copies — previous days' meal photos
+deleted automatically on app open/new day, plus a "Clear today's photos"
+button; 7-day deletion remains the baseline; logged dishes always remain)**,
+steps goal (default 5,000), hot
 water goal (default 2 glasses), work-hour breaks target (default 10), target
 weight, nutrient reference (average Indian man/woman), custom-dish list with
 delete, data erase. All settings start blank/default for every new user and
@@ -476,7 +497,10 @@ JSON blob (`{ version, settings, entries }`) under a single key:
    overwritten. Meal photos and annotated images from the Muse-exclusive
    snap feature also live only in this sandbox (attached to meal/day,
    user-deletable, erased by erase-all, and **auto-deleted after 7 days**
-   while logged dishes remain); they are not part of the shared blob shape
+   while logged dishes remain — or at end of day if the user enables the
+   default-off **"Auto-clear meal photos at end of day"** toggle, with a
+   **"Clear today's photos"** button for immediate removal); they are not
+   part of the shared blob shape
    other targets use.
 3. **Browser fallback:** `localStorage`; in-memory as last resort.
 
