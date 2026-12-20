@@ -146,6 +146,5 @@ Any static file server works, e.g. `python3 -m http.server 8000`, then open
 
 ## Licence
 
-Licence to be added by the repository owner (placeholder). Until then, all
-rights reserved by the owner; forking for personal use with your own
-Claude/Muse is the intended use.
+MIT - see [LICENSE](LICENSE). Fork it, build your own copy in Muse or
+Claude, and make it yours.
