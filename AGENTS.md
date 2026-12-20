@@ -4,7 +4,8 @@ Pointer file for any coding agent opening this repository.
 
 - Start with `README.md` (what this is, fork-and-onboard model, privacy
   model), then `SPEC.md` (authoritative product behaviour), then the
-  reference implementation: `index.html`, `styles.css`, `app.js`, `dishes.js`.
+  reference implementation: `index.html`, `styles.css`, `app.js`, `run.js`,
+  `body.js`, `dishes.js`.
 - Building for **Muse**? Follow `ONBOARDING-MUSE.md`.
   Building for **Claude**? Follow `ONBOARDING-CLAUDE.md`.
 - **No backend rule:** no third-party backend or database service, no login, no API
