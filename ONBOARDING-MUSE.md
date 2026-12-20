@@ -54,7 +54,7 @@ passwords in chat.
      flow; a secondary "Copy prompt instead" link is the only fallback),
      CSV export,
      JSON backup export/import, clear day, erase all — per SPEC.md formats.
-   - Settings (coach WhatsApp/email, goals, target weight, nutrient
+   - Settings (buddy WhatsApp/email, goals, target weight, nutrient
      reference, custom dishes, milestone-notifications toggle,
      include-measurements-in-summary consent checkbox **default OFF**)
      starting
@@ -78,7 +78,7 @@ passwords in chat.
 5. **Milestone notifications (Muse-native):** offer to set up scheduled
    check-ins per SPEC.md's "Muse milestone notifications" section —
    morning start, pre-lunch air-fried veggies reminder, evening steps
-   check, night incomplete-items nudge + coach-summary prompt, weekly
+   check, night incomplete-items nudge + buddy-summary prompt, weekly
    analysis ready, monthly analysis ready, and a **Sunday-morning
    measurements check-in** (ask for weight + neck/upper arm/chest/waist/
    hips/thigh tape measurements in Analyse → Body, only if none recorded
@@ -90,7 +90,7 @@ passwords in chat.
    `milestoneNotifications` setting (off = no nudges), keep messages short
    and kind, and never send tracker data anywhere except back to the user.
 6. **First run:** welcome card explaining the 9 goals, that data stays in
-   their Muse, and to add their coach's WhatsApp number in Settings.
+   their Muse, and to add their buddy's WhatsApp number in Settings.
 7. **Verify before handing over:**
    - 9 required items; percentage includes partial credit; optional items
      excluded.
@@ -116,11 +116,11 @@ passwords in chat.
      x/9 goals, streak, next incomplete item and steps vs goal, and
      reflects a tick made in the full tracker.
    - No personal data anywhere in the built copy.
-8. **Hand over** with a short tour: how to tick a day, where to set the coach
+8. **Hand over** with a short tour: how to tick a day, where to set the buddy
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
-   consent checkbox on Send (measurements reach the coach only if ticked),
+   consent checkbox on Send (measurements reach the buddy only if ticked),
    the Analyse with Muse buttons, and that they can
    ask you in chat to analyse their day, week or month from their entries.
    **Include Home Screen widget setup** so the tracker is one tap away:
