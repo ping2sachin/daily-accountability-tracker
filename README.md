@@ -7,7 +7,7 @@ the day's summary to your buddy on WhatsApp.
 
 **There is no backend, no database service and no login of our own.** The app
 runs natively inside the AI assistant you already use — **Claude** or
-**Muse** — and your entries, measurements, buddy details and custom dishes
+**Muse** — and your entries, measurements, runs (including routes), buddy details and custom dishes
 stay in *your own* Claude account, Muse sandbox, or browser. Nobody else,
 including the person who shared this repo with you, can see them.
 
@@ -71,7 +71,17 @@ person's copy is independent, which is exactly what keeps the data private.
   diagram — tap a tape ring or row to edit, cm/inches toggle, latest vs
   previous change chips, waist-hip ratio, trend chart per site and history.
   Muse can remind you on Sunday mornings; Claude/browser show an in-app
-  Sunday prompt card.
+  Sunday prompt card. Weight can be typed in manually (Body tab or Today)
+  or, in Muse, synced from Apple Health — the source is labelled and a
+  manual weight is never overwritten by a sync.
+- **Live GPS run tracking (Analyse → Run):** start a run from the app —
+  live distance, current/average pace, per-km splits, GPS strength and route
+  drawn on a plain canvas (no map tiles, no subscription). Pause/resume/
+  finish, manual run entry, history, weekly distance/pace trend. Honest
+  limits: heart rate is not live in a web app (Muse attaches it afterwards
+  from Apple Health), and locking the phone may pause GPS, so keep the
+  screen on. Your route stays in your own sandbox/browser and is never sent
+  to your buddy.
 - **Analyse — Day / Week / Month tabs:** per-meal nutrition and insights for
   the day; completion/calorie/protein/glycemic-load charts, averages,
   patterns and best/worst days for the week; a completion heatmap calendar,
@@ -89,7 +99,9 @@ person's copy is independent, which is exactly what keeps the data private.
   weekly), copy summary, Analyse with Muse, CSV (Excel) export, JSON
   backup export/import, clear day, erase all data. **Body measurements and
   weight are included in the buddy summary only if you tick the checkbox**
-  next to the preview — off by default, your call every time.
+  next to the preview — off by default, your call every time. Runs
+  (distance/time/pace only, never route) have their own separate checkbox,
+  also off by default.
 
 Nutrition figures are rough estimates for a typical serving — tracking aids,
 not medical advice. Glycemic-load/insulin curves are food-based estimates, not
@@ -121,7 +133,7 @@ a glanceable summary.)
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `styles.css`, `app.js`, `dishes.js` | The app. No build step; runs as-is in a browser, as a Claude artifact, and as the reference implementation for a Muse space. `app.js` contains the storage adapter (Claude storage → browser storage → in-memory). |
+| `index.html`, `styles.css`, `app.js`, `run.js`, `body.js`, `dishes.js` | The app. No build step; runs as-is in a browser, as a Claude artifact, and as the reference implementation for a Muse space. `app.js` contains the storage adapter (Claude storage → browser storage → in-memory). |
 | `SPEC.md` | Platform-neutral product spec: scoring, meals, dashboard maths, summary/export formats, privacy rules. Both onboarding flows build from this. |
 | `ONBOARDING-MUSE.md` | Instructions for a Muse agent + the exact prompt a user pastes. |
 | `ONBOARDING-CLAUDE.md` | Instructions for Claude + the exact prompt a user pastes. |
