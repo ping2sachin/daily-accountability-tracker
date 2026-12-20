@@ -87,12 +87,20 @@
     <div class="card">
       <pre id="summaryPreview" class="summary-preview"></pre>
     </div>
+    <label class="check-row consent-row">
+      <input id="includeMeasurements" type="checkbox">
+      <span><strong>Include body measurements &amp; weight in WhatsApp/email summary</strong><br>
+      <span class="muted small-text">Off by default. Your measurements are sent to your coach
+      <strong>only if you tick this box</strong> — check the preview above before sending.</span></span>
+    </label>
     <button id="whatsappBtn" class="btn whatsapp big" type="button">💬 Send on WhatsApp</button>
     <div class="btn-row">
       <button id="emailBtn" class="btn" type="button">✉️ Email summary</button>
       <button id="copySummaryBtn" class="btn" type="button">Copy summary</button>
-      <button id="copyAiBtn" class="btn" type="button">Copy for AI analysis</button>
+      <button id="analyseBtn" class="btn primary" type="button" data-analyse="day">✨ Analyse day with Muse</button>
+      <button class="btn small ghost" type="button" data-copy-prompt="day">Copy prompt instead</button>
     </div>
+    <div class="analysis-result hidden" data-analysis-result="day" role="status"></div>
     <div class="card">
       <h3>Download your data</h3>
       <div class="btn-row">
@@ -137,6 +145,12 @@
         <span class="muted small-text">In Muse, your assistant can nudge you at the right moments
         (pre-lunch air-fried veggies, evening steps, night wrap-up) and celebrate streaks and
         milestones. Claude/browser copies show milestones in-app only.</span></span>
+      </label>
+      <label class="check-row">
+        <input id="setIncludeMeasurements" type="checkbox">
+        <span><strong>Include body measurements &amp; weight in coach summary</strong><br>
+        <span class="muted small-text">Off by default. Measurements appear in the WhatsApp/email
+        summary only when this is ticked (same checkbox as on the Send tab).</span></span>
       </label>
       <button id="saveSettingsBtn" class="btn primary big" type="button">Save settings</button>
       <p id="settingsMessage" class="muted" role="status"></p>
