@@ -66,6 +66,13 @@ person's copy is independent, which is exactly what keeps the data private.
   missing.
 - Meal quick chips, roti/katori counters, meal times, notes, body weight and
   weekly body measurements, mood, past-day viewing/editing.
+- **📷 Snap a meal photo (Muse-exclusive):** in your Muse copy, every meal
+  card has a Snap meal button — snap or upload a photo of the meal and Muse
+  identifies the dishes and portions, matches them to the dish database, and
+  lets you confirm/edit quantities before saving. The photo stays only in
+  your own Muse sandbox, is deletable anytime, and is never sent to your
+  buddy unless you explicitly opt in. In the Claude/browser copy the button
+  explains the feature; logging there is search + quick chips as usual.
 - **Weekly body measurements (Analyse → Body):** Sunday-morning weight +
   tape measurements (neck, upper arm, chest, waist, hips, thigh) on a body
   diagram — tap a tape ring or row to edit, cm/inches toggle, latest vs
