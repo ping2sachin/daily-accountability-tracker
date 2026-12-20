@@ -261,3 +261,8 @@ footer{text-align:center;padding:16px 0 8px}
 .trend-card h3{margin:0 0 4px}
 .trend-card p{margin:2px 0 0}
 .link-btn{background:none;border:0;color:var(--green-dark);font:inherit;font-weight:700;cursor:pointer;padding:0}
+.consent-row{background:#fff;border:1.5px solid var(--border);border-radius:14px;padding:12px 14px}
+.analyse-copy{display:block;margin:6px auto 0}
+.analysis-result{background:#fff;border:1.5px solid var(--border);border-radius:14px;padding:14px;margin:12px 0}
+.analysis-result h3{margin:0 0 8px}
+.analysis-text{white-space:normal;line-height:1.5}
