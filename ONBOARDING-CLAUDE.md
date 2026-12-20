@@ -1,0 +1,91 @@
+# Onboarding this tracker into Claude
+
+This file is written for **Claude** (and for the user setting it up). The app
+runs as a Claude artifact: one published copy, and every person who opens it
+gets their own private data in their own Claude account. No backend, no
+login, no API keys.
+
+## The prompt the user pastes
+
+> I forked the Daily Accountability Tracker repo on GitHub:
+> `https://github.com/<their-username>/daily-accountability-tracker`
+> (upstream: `https://github.com/ping2sachin/daily-accountability-tracker`).
+> Please read `ONBOARDING-CLAUDE.md`, `README.md` and `SPEC.md` in that repo
+> and create this tracker as an artifact for me, following those
+> instructions. My data must stay private to my Claude account.
+
+If Claude cannot fetch the repo directly, the user can upload/paste the repo
+files (`index.html`, `styles.css`, `app.js`, `dishes.js`, `SPEC.md`) into the
+chat instead — the result must be the same.
+
+## Steps for Claude
+
+1. **Read the repo:** `README.md`, `SPEC.md`, this file, and the reference
+   implementation `index.html`, `styles.css`, `app.js`, `dishes.js`. SPEC.md
+   is authoritative for behaviour; the code is the reference for layout,
+   scoring, dish data and summary formats.
+2. **Build one self-contained artifact.** Either:
+   - run `python3 tools/build-claude-artifact.py` in the repo and use the
+     generated `dist/claude-artifact.html` (CSS, dish database and app JS
+     inlined, no external local references), or
+   - inline `styles.css`, `dishes.js` (strip `export` keywords) and `app.js`
+     (strip the `dishes.js` import) into `index.html` yourself, keeping the
+     code otherwise unchanged.
+   Do not add CDNs, frameworks, backends or login. The reference code already
+   contains the storage adapter and first-run welcome.
+3. **Storage — per-user private.** The adapter uses Claude artifact
+   persistent storage first: `window.storage.get/set/delete` with
+   `shared=false`, so each user's entries, settings and custom dishes are
+   private to their own Claude account and never visible to the artifact
+   owner or other viewers. Keep that exactly; never use `shared=true` for
+   tracker data. Browser `localStorage` is only the fallback outside Claude.
+4. **Keep every feature** from SPEC.md: 9 required items with partial credit,
+   mandatory air-fried veggies before lunch, optional items excluded from
+   the percentage, 700+ dish database with alias-aware search and
+   add-your-own-dish, dashboard with glycemic-load curve and weekly averages,
+   WhatsApp/email summaries, CSV/JSON export-import, settings starting
+   blank/default. No personal data, phone numbers or links baked in.
+5. **Analyse buttons (Claude-native extra, optional):** "Analyse my day /
+   week" and "Insulin insights" may call Claude from inside the artifact,
+   sending only the summary data SPEC.md describes, on the *viewer's* Claude
+   usage, with the rough-estimate caveat. If that capability is unavailable
+   for a viewer, the tracker must keep working and the copy-for-AI-analysis
+   button remains the fallback.
+6. **Verify before publishing:** tick items and watch the percentage move;
+   lunch main alone shows partial + "Air fried veggies - not had"; search
+   "oats" finds oats upma; add a custom dish, reload, find it again; summary
+   preview matches SPEC.md order; settings persist across reload.
+
+## Sharing settings (owner)
+
+- Publish/share the artifact so **anyone with the link** can open it, or
+  invite people by email.
+- Set general access so viewers can *use* the tracker and save their own
+  private data (Viewer/Contributor as Claude's sharing model requires for
+  per-user storage) — but **never invite anyone as Editor or Owner**. Only
+  the owner edits and republishes the app.
+- Tell users: sign in with their own (free) Claude account, open the link,
+  Add to Home Screen on iPhone, enter their coach's WhatsApp number once in
+  Settings, tick the day, tap Send each evening. Their data is theirs alone;
+  the owner cannot see it.
+- Updates are automatic for viewers once the owner republishes: everyone
+  gets the new version next time they open it, with their data intact.
+
+## Applying updates later
+
+1. In the fork, sync the latest upstream changes (**Sync fork** on GitHub).
+2. Ask Claude to rebuild the artifact from the updated repo files (or rerun
+   `tools/build-claude-artifact.py` and republish the single file), keeping
+   the same storage key and data shape so existing users' history carries
+   over. Migrate legacy shapes per SPEC.md instead of dropping them.
+3. Re-run the verification checklist, republish, and tell users what changed.
+
+## Rules
+
+- The repo is the source of truth; SPEC.md wins over guesswork.
+- No third-party backend or database service, ever. No login screens, no asking
+  users for passwords/tokens/keys, no API key in the artifact.
+- Keep scoring, summary formats and the dish database consistent with the
+  Muse target.
+- Nutrition/glycemic figures are rough estimates — label them, never present
+  them as medical advice or measured insulin/blood sugar.
