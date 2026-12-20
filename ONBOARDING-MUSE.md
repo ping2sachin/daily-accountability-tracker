@@ -55,6 +55,10 @@ passwords in chat.
      reference, custom dishes, milestone-notifications toggle) starting
      **blank/default**. Never bake in the
      repo owner's or any other person's data, phone number or links.
+   - A **glanceable home-screen widget view** for the space: today's
+     progress %, "x of 9 goals done", streak, next incomplete item, and
+     steps vs goal — readable at a glance, tapping through to the full
+     tracker. (Users pin it via Muse's Space widget; see hand-over.)
 3. **Storage:** use the space's sandbox database. Store settings and daily
    entries per SPEC.md's adapter contract (one JSON blob shape or equivalent
    tables). Sanitize all loaded/imported data. Nothing leaves the user's
@@ -97,12 +101,24 @@ passwords in chat.
      WhatsApp summary preview
      matches SPEC.md format and order; CSV/JSON export downloads.
    - Settings and entries persist across reload; erase-all works.
+   - The home-screen **widget view renders** with today's progress %,
+     x/9 goals, streak, next incomplete item and steps vs goal, and
+     reflects a tick made in the full tracker.
    - No personal data anywhere in the built copy.
 8. **Hand over** with a short tour: how to tick a day, where to set the coach
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), and that they can
    ask you in chat to analyse their day, week or month from their entries.
+   **Include Home Screen widget setup** so the tracker is one tap away:
+   - **iPhone:** long-press an empty spot on the Home Screen → **Edit** →
+     **Add Widget** → search **Muse** → add the **Space** widget →
+     long-press the widget → **Edit Widget** → pick
+     **Daily Accountability Tracker**. The widget shows today at a glance
+     (progress %, x/9 goals, streak, next item, steps vs goal); tapping it
+     opens the tracker in Muse.
+   - **Android:** long-press the home screen → **Widgets** → **Muse** →
+     add the Space widget and pick the tracker the same way.
 
 ## Applying updates later
 
