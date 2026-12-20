@@ -50,13 +50,21 @@ passwords in chat.
      result for the user to **confirm/edit quantities before anything is
      saved**. Confirmed items log as ordinary meal dishes. Rough-estimate
      labelling, low-confidence items flagged, honest fallback to search/
-     chips if identification fails. The photo is stored only in the user's
-     Muse sandbox attached to that meal/day, viewable and deletable by the
-     user (deleting the photo keeps the logged dishes; erase-all removes
-     photos), and is **never sent to the buddy or included in summaries/
-     exports unless the user explicitly opts in for that specific send**
-     (default never). The reference/Claude build only shows an explanatory
-     placeholder for this button — the Muse copy is where it actually works.
+     chips if identification fails. After confirmation, generate a nicely
+     **annotated meal image** (dish labels, confirmed portions/servings and
+     a compact rough-estimate nutrition caption), previewable by the user
+     and regenerated if they edit dishes/quantities. Put a separate
+     **Send picture to buddy** button after each meal with a photo: only on
+     that explicit tap does it open the native share sheet / WhatsApp with
+     that meal's annotated picture (original only if chosen) — **separate
+     from, and never part of, the daily accountability summary**, and never
+     auto-sent. The original + annotated photos are stored only in the
+     user's Muse sandbox attached to that meal/day, viewable and deletable
+     by the user, and **auto-deleted after 7 days** (weekly cleanup on app
+     open/sync; logged dishes/nutrition remain; deleting a photo keeps the
+     logged dishes; erase-all removes photos immediately). The
+     reference/Claude build only shows an explanatory placeholder for this
+     button — the Muse copy is where it actually works.
    - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
      (Body = weekly weight/tape measurements: SVG body diagram with tape
      rings, cm/inches toggle stored in cm, latest-vs-previous chips,
@@ -126,10 +134,16 @@ passwords in chat.
      button; snap/upload a test meal photo, check identified dishes are
      matched to the dish database with portions, edit a quantity, confirm,
      and see the items logged in that meal (scoring/nutrition move).
-     Cancelling the review saves nothing. The photo is viewable on the
-     meal, deletable without removing the logged dishes, absent from the
-     WhatsApp/email summary preview, and gone after erase-all. A non-food
-     or blurry photo fails honestly with the search/chips fallback.
+     Cancelling the review saves nothing. Check the annotated image shows
+     dish labels, portions and rough-estimate nutrition, and regenerates
+     after an edit. The photo is viewable on the meal, deletable without
+     removing the logged dishes, absent from the daily WhatsApp/email
+     summary preview, and gone after erase-all. Verify the separate
+     per-meal **Send picture to buddy** button shares only that meal's
+     annotated picture via native share/WhatsApp on explicit tap (never
+     auto-sends, never attaches to the daily summary), and that a photo
+     older than 7 days is auto-deleted while its logged dishes remain. A
+     non-food or blurry photo fails honestly with the search/chips fallback.
    - Live run tracking (Analyse → Run + Start-a-run card under Movement)
      per SPEC.md: GPS start/pause/resume/finish, live distance/pace/
      splits/GPS strength/route canvas, manual entry, history, weekly
@@ -159,8 +173,10 @@ passwords in chat.
    - No personal data anywhere in the built copy.
 8. **Hand over** with a short tour: how to tick a day, **📷 Snap meal**
    (Muse-exclusive — snap/upload a meal photo, confirm the identified
-   dishes/quantities, photo stays private in their Muse and is never sent
-   to the buddy unless they explicitly opt in), where to set the buddy
+   dishes/quantities, preview the annotated meal image, use the separate
+   per-meal **Send picture to buddy** button only if they want that picture
+   shared, and note photos auto-delete after 7 days while logged dishes
+   stay), where to set the buddy
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
