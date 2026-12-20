@@ -42,7 +42,9 @@ chat instead — the result must be the same.
 4. **Keep every feature** from SPEC.md: 9 required items with partial credit,
    mandatory air-fried veggies before lunch, optional items excluded from
    the percentage, 700+ dish database with alias-aware search and
-   add-your-own-dish, dashboard with glycemic-load curve and weekly averages,
+   add-your-own-dish, Analyse Day/Week/Month tabs (day insights and
+   per-meal table, week charts/averages/patterns, month heatmap calendar
+   and most-logged foods) with glycemic-load curve,
    WhatsApp/email summaries, CSV/JSON export-import, settings starting
    blank/default. No personal data, phone numbers or links baked in.
 5. **Analyse buttons (Claude-native extra, optional):** "Analyse my day /
@@ -51,9 +53,16 @@ chat instead — the result must be the same.
    usage, with the rough-estimate caveat. If that capability is unavailable
    for a viewer, the tracker must keep working and the copy-for-AI-analysis
    button remains the fallback.
-6. **Verify before publishing:** tick items and watch the percentage move;
+6. **Milestones are in-app only on Claude.** Claude artifacts cannot
+   proactively notify the user, so streaks, milestones and Day/Week/Month
+   analysis appear inside the tracker only — do not promise reminders or
+   notifications. (The Muse target adds proactive milestone check-ins;
+   the `milestoneNotifications` setting is stored but only Muse acts on
+   it.) Analyse buttons inside the artifact remain the Claude-native extra.
+7. **Verify before publishing:** tick items and watch the percentage move;
    lunch main alone shows partial + "Air fried veggies - not had"; search
-   "oats" finds oats upma; add a custom dish, reload, find it again; summary
+   "oats" finds oats upma; Analyse Day/Week/Month tabs render with
+   empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; settings persist across reload.
 
 ## Sharing settings (owner)
