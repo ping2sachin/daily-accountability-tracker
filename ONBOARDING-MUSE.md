@@ -43,6 +43,20 @@ passwords in chat.
    - The full dish database from `dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
+   - **📷 Snap meal on every meal card (Muse-exclusive)** per SPEC.md's
+     "Meal photo snap" section: snap with the camera or upload a photo for
+     that meal; Muse vision identifies dishes/portions, matches them to the
+     dish database (unmatched → suggested custom dishes), and shows the
+     result for the user to **confirm/edit quantities before anything is
+     saved**. Confirmed items log as ordinary meal dishes. Rough-estimate
+     labelling, low-confidence items flagged, honest fallback to search/
+     chips if identification fails. The photo is stored only in the user's
+     Muse sandbox attached to that meal/day, viewable and deletable by the
+     user (deleting the photo keeps the logged dishes; erase-all removes
+     photos), and is **never sent to the buddy or included in summaries/
+     exports unless the user explicitly opts in for that specific send**
+     (default never). The reference/Claude build only shows an explanatory
+     placeholder for this button — the Muse copy is where it actually works.
    - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
      (Body = weekly weight/tape measurements: SVG body diagram with tape
      rings, cm/inches toggle stored in cm, latest-vs-previous chips,
@@ -108,6 +122,14 @@ passwords in chat.
    - Dish search: "oats" returns oats upma and the full oats range;
      "uppittu" returns upma varieties; "air fried" finds air-fried veggies;
      add-your-own-dish saves and is searchable after reload.
+   - **Snap-a-meal (Muse-exclusive):** every meal card has the 📷 Snap meal
+     button; snap/upload a test meal photo, check identified dishes are
+     matched to the dish database with portions, edit a quantity, confirm,
+     and see the items logged in that meal (scoring/nutrition move).
+     Cancelling the review saves nothing. The photo is viewable on the
+     meal, deletable without removing the logged dishes, absent from the
+     WhatsApp/email summary preview, and gone after erase-all. A non-food
+     or blurry photo fails honestly with the search/chips fallback.
    - Live run tracking (Analyse → Run + Start-a-run card under Movement)
      per SPEC.md: GPS start/pause/resume/finish, live distance/pace/
      splits/GPS strength/route canvas, manual entry, history, weekly
@@ -135,7 +157,10 @@ passwords in chat.
      x/9 goals, streak, next incomplete item and steps vs goal, and
      reflects a tick made in the full tracker.
    - No personal data anywhere in the built copy.
-8. **Hand over** with a short tour: how to tick a day, where to set the buddy
+8. **Hand over** with a short tour: how to tick a day, **📷 Snap meal**
+   (Muse-exclusive — snap/upload a meal photo, confirm the identified
+   dishes/quantities, photo stays private in their Muse and is never sent
+   to the buddy unless they explicitly opt in), where to set the buddy
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
