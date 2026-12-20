@@ -47,14 +47,18 @@ chat instead — the result must be the same.
    day insights and
    per-meal table, week charts/averages/patterns, month heatmap calendar
    and most-logged foods) with glycemic-load curve,
-   WhatsApp/email summaries, CSV/JSON export-import, settings starting
+   WhatsApp/email summaries (measurements/weight included **only if the
+   user ticks the consent checkbox** by the preview, default off),
+   CSV/JSON export-import, settings starting
    blank/default. No personal data, phone numbers or links baked in.
-5. **Analyse buttons (Claude-native extra, optional):** "Analyse my day /
-   week" and "Insulin insights" may call Claude from inside the artifact,
-   sending only the summary data SPEC.md describes, on the *viewer's* Claude
-   usage, with the rough-estimate caveat. If that capability is unavailable
-   for a viewer, the tracker must keep working and the copy-for-AI-analysis
-   button remains the fallback.
+5. **Analyse with Claude (primary, Claude-native):** the Analyse buttons
+   read "Analyse … with Claude" and call Claude from inside the artifact
+   (e.g. `window.claude.complete` where available), sending only the period
+   data SPEC.md describes, on the *viewer's* Claude usage, with the
+   rough-estimate caveat, and show the result in the tracker — no
+   copy-paste. Only if that capability is unavailable for a viewer does it
+   fall back, honestly labelled, to copying the prompt (secondary "Copy
+   prompt instead" link).
 6. **Milestones are in-app only on Claude.** Claude artifacts cannot
    proactively notify the user, so streaks, milestones, Day/Week/Month
    analysis and the Sunday measurements prompt appear inside the tracker
@@ -66,7 +70,11 @@ chat instead — the result must be the same.
    lunch main alone shows partial + "Air fried veggies - not had"; search
    "oats" finds oats upma; Analyse Day/Week/Month/Body tabs render with
    empty states; add a custom dish, reload, find it again; summary
-   preview matches SPEC.md order; settings persist across reload.
+   preview matches SPEC.md order; **measurement consent checkbox unticked
+   (default) = no measurement/weight values in the summary, ticked = latest
+   measurements + change vs previous appear**; Analyse with Claude returns
+   a result in-artifact (or the labelled copy fallback); settings persist
+   across reload.
 
 ## Sharing settings (owner)
 
