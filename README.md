@@ -78,9 +78,15 @@ person's copy is independent, which is exactly what keeps the data private.
   **auto-delete after 7 days** (your logged dishes stay). Prefer them gone
   sooner? Turn on **"Auto-clear meal photos at end of day"** in Settings
   (off by default) and previous days' photos clear automatically, or tap
-  **"Clear today's photos"** anytime. In the
+  **"Clear today's photos"** anytime. Detection got a dish wrong? Just
+  correct it (or type a dish that isn't in the database): Muse looks the
+  dish up on the web, works out rough calories/protein/carbs/fat/fibre/
+  glycemic load for a typical serving, and adds it to **your personal**
+  dish database with a source note — searchable next time, values
+  editable, and never auto-committed to this shared repo. In the
   Claude/browser copy the button explains the feature; logging there is
-  search + quick chips as usual.
+  search + quick chips, and custom dishes are added manually with your
+  own values.
 - **Weekly body measurements (Analyse → Body):** Sunday-morning weight +
   tape measurements (neck, upper arm, chest, waist, hips, thigh) on a body
   diagram — tap a tape ring or row to edit, cm/inches toggle, latest vs
