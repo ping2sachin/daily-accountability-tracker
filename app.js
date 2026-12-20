@@ -13,7 +13,7 @@ let demoMode = false;
 
 // ------------------------------------------------------------------ state
 const DEFAULT_SETTINGS = {
-  coachWhatsapp: "", coachEmail: "",
+  coachWhatsapp: "", coachEmail: "", customDishes: [],
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
 let settings = structuredClone(DEFAULT_SETTINGS);
@@ -125,8 +125,8 @@ function sanitizeDay(raw) {
     const meal = day.meals[def.id];
     meal.chips = Array.isArray(m.chips) ? m.chips.filter((c) => def.chips.includes(c)) : [];
     meal.dishes = Array.isArray(m.dishes) ? m.dishes
-      .filter((d) => d && DISH_BY_NAME.has(String(d.name).toLowerCase()))
-      .map((d) => ({ name: DISH_BY_NAME.get(String(d.name).toLowerCase()).name,
+      .filter((d) => d && dishByName(d.name))
+      .map((d) => ({ name: dishByName(d.name).name,
                      servings: Math.max(0.5, Math.min(10, num(d.servings, 1))) })) : [];
     meal.notes = String(m.notes ?? "").slice(0, 500);
     meal.time = /^\d{2}:\d{2}$/.test(m.time) ? m.time : def.defaultTime;
@@ -147,6 +147,71 @@ function getDay(key) {
 }
 const day = () => getDay(selectedDate);
 const goals = () => settings.goals;
+
+// ---------------------------------------------------------- custom dishes
+// User-created dishes live in settings.customDishes. In Supabase mode they are
+// persisted inside the profiles.goals jsonb (no schema change needed); in demo
+// mode they are part of the localStorage settings blob.
+function sanitizeCustomDishes(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set(); const out = [];
+  for (const d of raw.slice(0, 200)) {
+    if (!d || typeof d !== "object") continue;
+    const name = String(d.name ?? "").trim().slice(0, 80);
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    const num = (v, max) => Math.max(0, Math.min(max, Number.isFinite(+v) ? +v : 0));
+    out.push({
+      name, serving: String(d.serving ?? "1 serving").trim().slice(0, 40) || "1 serving",
+      kcal: num(d.kcal, 5000), protein: num(d.protein, 500), carbs: num(d.carbs, 1000),
+      fat: num(d.fat, 500), fibre: num(d.fibre, 200), gl: num(d.gl, 300),
+      category: ["veg","dal","grain","dairy","egg","meat","fruit","nut","snack","sweet","drink"]
+        .includes(d.category) ? d.category : "veg",
+      aliases: "custom my dish", custom: true,
+    });
+  }
+  return out;
+}
+const allDishes = () => [...(settings.customDishes || []), ...DISHES];
+function dishByName(name) {
+  const key = String(name ?? "").toLowerCase();
+  return (settings.customDishes || []).find((d) => d.name.toLowerCase() === key)
+    || DISH_BY_NAME.get(key) || null;
+}
+// Accent-insensitive search with common spelling synonyms, ranked so exact /
+// starts-with / word matches come first (e.g. "oats" lists every oats dish,
+// "upma" also finds uppittu/poha varieties).
+const SEARCH_SYNONYMS = {
+  upma: ["upma", "uppittu", "poha", "avalakki"], uppittu: ["uppittu", "upma"],
+  poha: ["poha", "avalakki", "uppittu"], avalakki: ["avalakki", "poha"],
+  chilla: ["cheela", "chilla"], cheela: ["cheela", "chilla"],
+  roti: ["roti", "rotti", "chapati"], rotti: ["rotti", "roti"],
+  south: ["idli", "dosa", "pongal", "bath", "kuzhambu", "poriyal", "avial", "kootu",
+          "appam", "puttu", "vada", "uttapam", "paddu", "uppittu", "rasam", "sambar", "thali"],
+};
+const normalizeText = (v) => String(v ?? "").toLowerCase()
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function searchDishes(query, limit = 25) {
+  const q = normalizeText(query).trim();
+  if (q.length < 2) return [];
+  const terms = [...new Set([q, ...(SEARCH_SYNONYMS[q] || [])])];
+  const scored = [];
+  for (const dish of allDishes()) {
+    const name = normalizeText(dish.name);
+    const hay = `${name} ${normalizeText(dish.aliases || "")} ${dish.category}`;
+    let score = -1;
+    for (const term of terms) {
+      if (name === term) score = Math.max(score, 100);
+      else if (name.startsWith(term)) score = Math.max(score, 80);
+      else if (name.split(/[^a-z0-9]+/).some((w) => w.startsWith(term))) score = Math.max(score, 60);
+      else if (name.includes(term)) score = Math.max(score, 40);
+      else if (hay.includes(term)) score = Math.max(score, 20);
+    }
+    if (score >= 0) scored.push({ dish, score });
+  }
+  return scored.sort((a, b) => b.score - a.score || a.dish.name.localeCompare(b.dish.name))
+    .slice(0, limit).map((x) => x.dish);
+}
 
 // ------------------------------------------------------------------ scoring
 function mealHasFood(meal) { return meal.chips.length > 0 || meal.dishes.length > 0; }
@@ -199,21 +264,21 @@ function mealNutrition(meal, mealId) {
   const total = zeroNutrition();
   for (const chip of meal.chips)
     for (const [name, servings] of CHIP_DISHES[chip] || []) {
-      const dish = DISH_BY_NAME.get(name.toLowerCase());
+      const dish = dishByName(name);
       if (dish) addNutrition(total, dishNutrition(dish, servings));
     }
   for (const { name, servings } of meal.dishes) {
-    const dish = DISH_BY_NAME.get(name.toLowerCase());
+    const dish = dishByName(name);
     if (dish) addNutrition(total, dishNutrition(dish, servings));
   }
   if (meal.sauteedVeg)
-    addNutrition(total, dishNutrition(DISH_BY_NAME.get("sautéed vegetables"), 1));
+    addNutrition(total, dishNutrition(dishByName("sautéed vegetables"), 1));
   if (meal.rotis > 0) {
     const rotiName = mealId === "lunch" ? "jowar roti" : mealId === "dinner" ? "akki roti" : "wheat roti / chapati";
-    addNutrition(total, dishNutrition(DISH_BY_NAME.get(rotiName), meal.rotis));
+    addNutrition(total, dishNutrition(dishByName(rotiName), meal.rotis));
   }
   if (meal.katoris > 0)
-    addNutrition(total, dishNutrition(DISH_BY_NAME.get("coconut chutney"), meal.katoris));
+    addNutrition(total, dishNutrition(dishByName("coconut chutney"), meal.katoris));
   return total;
 }
 function dayNutrition(d) {
@@ -242,6 +307,7 @@ function demoLoad() {
   try {
     const raw = JSON.parse(localStorage.getItem(DEMO_KEY) || "{}");
     if (raw.settings) settings = { ...structuredClone(DEFAULT_SETTINGS), ...raw.settings,
+      customDishes: sanitizeCustomDishes(raw.settings.customDishes),
       goals: { ...DEFAULT_SETTINGS.goals, ...(raw.settings.goals || {}) } };
     entries = new Map(Object.entries(raw.entries || {}).map(([k, v]) => [k, sanitizeDay(v)]));
   } catch { /* start fresh */ }
@@ -253,9 +319,11 @@ function demoSave() {
 async function loadFromSupabase() {
   const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
   if (profile) {
+    const { customDishes, ...goalValues } = profile.goals || {};
     settings = {
       coachWhatsapp: profile.coach_whatsapp || "", coachEmail: profile.coach_email || "",
-      goals: { ...DEFAULT_SETTINGS.goals, ...(profile.goals || {}) },
+      customDishes: sanitizeCustomDishes(customDishes),
+      goals: { ...DEFAULT_SETTINGS.goals, ...goalValues },
     };
   }
   const { data: rows, error } = await supabase.from("daily_entries")
@@ -267,7 +335,8 @@ async function saveSettings() {
   if (demoMode) { demoSave(); return; }
   const { error } = await supabase.from("profiles").upsert({
     id: user.id, coach_whatsapp: settings.coachWhatsapp,
-    coach_email: settings.coachEmail, goals: settings.goals,
+    coach_email: settings.coachEmail,
+    goals: { ...settings.goals, customDishes: settings.customDishes || [] },
   });
   if (error) throw error;
 }
@@ -443,6 +512,45 @@ function recentFoods(mealId) {
   return seen.slice(0, 6);
 }
 
+function showCustomDishForm(container, presetName, meal) {
+  container.innerHTML = "";
+  const form = document.createElement("div"); form.className = "custom-dish-form";
+  const field = (label, value, type = "text", step) => {
+    const wrap = document.createElement("label"); wrap.textContent = label;
+    const input = document.createElement("input");
+    input.type = type; input.value = value; if (step) input.step = step;
+    if (type === "number") { input.min = "0"; input.inputMode = "decimal"; }
+    wrap.appendChild(input); form.appendChild(wrap); return input;
+  };
+  const name = field("Dish name", presetName);
+  const serving = field("Serving (e.g. 1 katori, 2 pcs)", "1 serving");
+  const kcal = field("Calories (kcal)", "", "number", "1");
+  const protein = field("Protein (g)", "", "number", "0.5");
+  const carbs = field("Carbs (g)", "", "number", "0.5");
+  const fat = field("Fat (g, optional)", "", "number", "0.5");
+  const save = document.createElement("button"); save.type = "button";
+  save.className = "btn primary"; save.textContent = "Save dish & add to meal";
+  const msg = document.createElement("p"); msg.className = "muted small-text";
+  save.onclick = async () => {
+    const dishName = name.value.trim();
+    if (!dishName) { msg.textContent = "Give the dish a name."; return; }
+    if (dishByName(dishName)) { msg.textContent = "That dish already exists — search for it above."; return; }
+    const carbsG = Math.max(0, +carbs.value || 0);
+    const dish = sanitizeCustomDishes([{
+      name: dishName, serving: serving.value, kcal: +kcal.value || 0,
+      protein: +protein.value || 0, carbs: carbsG, fat: +fat.value || 0,
+      fibre: 0, gl: Math.round(carbsG * 0.55), category: "veg",
+    }])[0];
+    settings.customDishes = [...(settings.customDishes || []), dish];
+    meal.dishes.push({ name: dish.name, servings: 1 });
+    try { await saveSettings(); } catch (e) { msg.textContent = `Saved locally, sync failed: ${e.message}`; }
+    changed();
+  };
+  form.append(save, msg);
+  container.appendChild(form);
+  name.focus();
+}
+
 function mealCard(def) {
   const d = day(); const meal = d.meals[def.id];
   const score = def.id === "lunch"
@@ -456,20 +564,18 @@ function mealCard(def) {
     search.setAttribute("aria-label", `Add a dish to ${def.label}`);
     const results = document.createElement("div");
     search.oninput = () => {
-      const q = search.value.trim().toLowerCase(); results.innerHTML = "";
+      const q = search.value.trim(); results.innerHTML = "";
       if (q.length < 2) return;
-      const matches = DISHES.filter((x) =>
-        x.name.toLowerCase().includes(q) ||
-        (q === "south" && /idli|dosa|pongal|bath|kuzhambu|poriyal|avial|kootu|appam|puttu|vada|uttapam|paddu|uppittu|rasam|sambar/.test(x.name.toLowerCase()))
-      ).slice(0, 8);
-      if (!matches.length) {
-        results.innerHTML = '<p class="muted small-text">No match — try a shorter word, or add it in Notes below.</p>';
-        return;
-      }
+      const matches = searchDishes(q);
       results.className = "search-results";
+      if (!matches.length) {
+        const p = document.createElement("p"); p.className = "muted small-text";
+        p.textContent = `No dish found for "${q}". Add it as your own dish:`;
+        results.appendChild(p);
+      }
       for (const match of matches) {
         const b = document.createElement("button"); b.type = "button";
-        b.innerHTML = `<span><strong>${esc(match.name)}</strong> <span class="muted">${esc(match.serving)}</span></span><span class="muted">~${match.kcal} kcal · ${match.protein}g protein</span>`;
+        b.innerHTML = `<span><strong>${esc(match.name)}</strong>${match.custom ? ' <span class="muted">(yours)</span>' : ""} <span class="muted">${esc(match.serving)}</span></span><span class="muted">~${match.kcal} kcal · ${match.protein}g protein</span>`;
         b.onclick = () => {
           const existing = meal.dishes.find((x) => x.name === match.name);
           if (existing) existing.servings = round(existing.servings + 0.5, 2);
@@ -478,13 +584,19 @@ function mealCard(def) {
         };
         results.appendChild(b);
       }
+      // Always offer creating a custom dish from the typed name.
+      const addBtn = document.createElement("button"); addBtn.type = "button";
+      addBtn.className = "add-custom-dish";
+      addBtn.textContent = `＋ Add your own dish: "${q}"`;
+      addBtn.onclick = () => showCustomDishForm(results, q, meal);
+      results.appendChild(addBtn);
     };
     body.append(search, results);
 
     // 2) What you have logged so far.
     for (const dish of meal.dishes) {
       const row = document.createElement("div"); row.className = "dish-row";
-      const info = DISH_BY_NAME.get(dish.name.toLowerCase());
+      const info = dishByName(dish.name);
       row.innerHTML = `<span class="name">${esc(dish.name)} <span class="muted small-text">${esc(info?.serving || "")} · ~${Math.round((info?.kcal || 0) * dish.servings)} kcal</span></span>`;
       row.appendChild(counterEl(dish.servings, 0.5, (v) => {
         if (v < 0.5) meal.dishes = meal.dishes.filter((x) => x !== dish);
@@ -996,9 +1108,27 @@ function fillSettingsForm() {
   $("setBreaksGoal").value = settings.goals.breaksGoal;
   $("setTargetWeight").value = settings.goals.targetWeightKg ?? "";
   $("setReference").value = settings.goals.reference;
+  const list = $("customDishList");
+  if (list) {
+    list.innerHTML = "";
+    const dishes = settings.customDishes || [];
+    if (!dishes.length) list.innerHTML = '<p class="muted small-text">No custom dishes yet.</p>';
+    for (const dish of dishes) {
+      const row = document.createElement("div"); row.className = "dish-row";
+      row.innerHTML = `<span class="name">${esc(dish.name)} <span class="muted small-text">${esc(dish.serving)} · ~${dish.kcal} kcal</span></span>`;
+      const del = document.createElement("button"); del.type = "button";
+      del.className = "btn small ghost"; del.textContent = "Delete";
+      del.onclick = async () => {
+        settings.customDishes = settings.customDishes.filter((d) => d.name !== dish.name);
+        try { await saveSettings(); } catch { /* keep local removal */ }
+        fillSettingsForm(); renderAll();
+      };
+      row.appendChild(del); list.appendChild(row);
+    }
+  }
 }
 function readSettingsForm() {
-  settings = {
+  settings = { ...settings,
     coachWhatsapp: $("setCoachWhatsapp").value.trim(),
     coachEmail: $("setCoachEmail").value.trim(),
     goals: {
@@ -1079,15 +1209,16 @@ function bindStaticEvents() {
     try {
       const raw = JSON.parse(await file.text());
       if (!raw || typeof raw !== "object" || typeof raw.entries !== "object") throw new Error("Not a tracker backup file.");
-      for (const [key, value] of Object.entries(raw.entries)) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) entries.set(key, sanitizeDay(value));
-      }
       if (raw.settings && typeof raw.settings === "object") {
         settings = { ...structuredClone(DEFAULT_SETTINGS),
           coachWhatsapp: String(raw.settings.coachWhatsapp ?? "").slice(0, 20),
           coachEmail: String(raw.settings.coachEmail ?? "").slice(0, 120),
+          customDishes: sanitizeCustomDishes(raw.settings.customDishes),
           goals: { ...DEFAULT_SETTINGS.goals, ...(raw.settings.goals || {}) } };
         fillSettingsForm(); await saveSettings();
+      }
+      for (const [key, value] of Object.entries(raw.entries)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) entries.set(key, sanitizeDay(value));
       }
       if (demoMode) demoSave();
       else for (const key of entries.keys()) { selectedDate = key; await saveDay(); }
