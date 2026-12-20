@@ -621,7 +621,8 @@ function mealCard(def) {
       + "or edit quantities before saving. Muse then annotates the meal picture "
       + "(dish labels, portions and nutrition) and gives each meal its own separate "
       + "\u201cSend picture to buddy\u201d button — only if you tap it, never as part of the "
-      + "daily summary. Photos auto-delete after 7 days; logged dishes stay. "
+      + "daily summary. Photos auto-delete after 7 days (or at end of day if you "
+      + "turn on auto-clear in Muse Settings); logged dishes stay. "
       + "Photo logging isn't available in the Claude/browser version — log this meal "
       + "with search or the quick chips below.";
     snapBtn.onclick = () => {
