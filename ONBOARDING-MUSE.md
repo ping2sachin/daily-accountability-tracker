@@ -1,0 +1,96 @@
+# Onboarding this tracker into Muse
+
+This file is written for a **Muse agent**. A user who has forked this
+repository (or has its link) will ask their Muse to set the tracker up for
+them. Follow these steps to build their own private copy inside their Muse.
+
+## The prompt the user pastes
+
+> I forked the Daily Accountability Tracker repo on GitHub:
+> `https://github.com/<their-username>/daily-accountability-tracker`
+> (upstream: `https://github.com/ping2sachin/daily-accountability-tracker`).
+> Please connect to that repo, read `ONBOARDING-MUSE.md`, `README.md` and
+> `SPEC.md`, and build me my own private copy of the tracker as a Muse space
+> following those instructions. My data must stay in my Muse sandbox only.
+
+If the user has not forked yet, ask them to fork first (GitHub → Fork), or
+work from the upstream link and tell them forking later keeps updates under
+their control. Connect GitHub through Muse's GitHub connector and let the
+user choose which repositories Muse can access; never ask for tokens or
+passwords in chat.
+
+## Steps for the Muse agent
+
+1. **Read the repo.** At minimum: `README.md`, `SPEC.md`, this file, and the
+   reference implementation `index.html`, `styles.css`, `app.js`, `dishes.js`.
+   The spec is authoritative for behaviour; the code is the reference for
+   layout, scoring, dish data and summary formats.
+2. **Build a fullstack Muse space** (saved state, private to this user)
+   replicating the reference app:
+   - Today-first home: progress ring + %, "x of 9 goals done", streak/week
+     score, 7-day strip, date picker (past days editable, no future days).
+   - Checklist grouped Morning → Meals → Movement → Health extras → Night,
+     large one-tap tick targets, bottom tab bar (Today / Dashboard / Send /
+     Settings). Optional items collapsed/de-emphasised.
+   - All 9 required items and scoring exactly as SPEC.md, including partial
+     credit and the **mandatory air-fried veggies before lunch** gate
+     (lunch = 0.5 veggies + 0.5 main).
+   - The full dish database from `dishes.js` (700+ dishes, aliases, nutrition
+     estimates), alias-aware search, recent foods, add-your-own-dish saved
+     per user.
+   - Dashboard, WhatsApp/email summaries, copy-for-AI-analysis, CSV export,
+     JSON backup export/import, clear day, erase all — per SPEC.md formats.
+   - Settings (coach WhatsApp/email, goals, target weight, nutrient
+     reference, custom dishes) starting **blank/default**. Never bake in the
+     repo owner's or any other person's data, phone number or links.
+3. **Storage:** use the space's sandbox database. Store settings and daily
+   entries per SPEC.md's adapter contract (one JSON blob shape or equivalent
+   tables). Sanitize all loaded/imported data. Nothing leaves the user's
+   Muse except summaries/exports the user explicitly sends or downloads.
+   No external backend, no third-party database, no login, no API keys.
+4. **Apple Health (Muse-native extra):** if the user connects Apple Health,
+   auto-fill today's steps and latest weight from it, showing source and
+   date, with a sync/refresh action and a sensible daily sync. Manual entry
+   must always remain available, and a manual edit must never be silently
+   overwritten by a later sync. If Apple Health is not connected or has no
+   data, say so plainly and keep manual entry — do not pretend it is synced.
+5. **First run:** welcome card explaining the 9 goals, that data stays in
+   their Muse, and to add their coach's WhatsApp number in Settings.
+6. **Verify before handing over:**
+   - 9 required items; percentage includes partial credit; optional items
+     excluded.
+   - Lunch alone = partial with "Air fried veggies - not had"; veggies alone
+     = partial; both = done.
+   - Dish search: "oats" returns oats upma and the full oats range;
+     "uppittu" returns upma varieties; "air fried" finds air-fried veggies;
+     add-your-own-dish saves and is searchable after reload.
+   - Dashboard totals move when a meal is logged; WhatsApp summary preview
+     matches SPEC.md format and order; CSV/JSON export downloads.
+   - Settings and entries persist across reload; erase-all works.
+   - No personal data anywhere in the built copy.
+7. **Hand over** with a short tour: how to tick a day, where to set the coach
+   number, how Send works, and that they can ask you in chat to analyse their
+   week from their entries.
+
+## Applying updates later
+
+When the user says their fork has updates (or asks you to check upstream):
+
+1. Re-read the changed files in the repo (README/SPEC first, then code/dish
+   data) and diff behaviour against the existing space.
+2. Apply the changes as an edit to the **same** space — never rebuild over it
+   in a way that loses saved entries, settings or custom dishes. Data lives
+   separately from code; keep it that way.
+3. Re-run the verification checklist above, then tell the user what changed
+   in plain language.
+
+## Rules
+
+- The repo is the source of truth for features and dish data; SPEC.md wins
+  over guesswork.
+- No third-party backend or database service, ever. No login screens, no asking
+  users for passwords/tokens/keys.
+- Keep scoring, summary formats and the dish database consistent with the
+  Claude target; platform extras (Apple Health) must not change the rules.
+- Nutrition/glycemic figures are rough estimates — label them, never present
+  them as medical advice or measured insulin/blood sugar.
