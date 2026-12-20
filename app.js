@@ -1,4 +1,6 @@
 import { DISHES, DISH_BY_NAME, dishNutrition } from "./dishes.js";
+import { createRunTracker } from "./run.js";
+import { createBodyTracker } from "./body.js";
 
 // Daily Accountability Tracker — platform-native, no backend, no login.
 // This same code runs inside a Claude artifact, as the reference build for a
@@ -11,13 +13,14 @@ const DEFAULT_SETTINGS = {
   buddyWhatsapp: "", buddyEmail: "", customDishes: [], onboarded: false,
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
   includeMeasurementsInSummary: false, // consent: measurements in buddy summary ONLY if ticked
+  includeRunsInSummary: false, // consent: run distance/pace in buddy summary ONLY if ticked (never route)
   measurementUnit: "cm", // "cm" | "inches" — display only; stored in cm
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
 let settings = structuredClone(DEFAULT_SETTINGS);
 let entries = new Map();          // "YYYY-MM-DD" -> day data object
 let measurements = [];            // weekly body entries, sorted by date (see below)
-let measureEditDate = null;       // date being edited in Analyse > Body, or null = new
+let runs = [];                    // finished runs (GPS/manual), sorted by startedAt
 let selectedDate = todayKey();
 let saveTimer = null;
 
@@ -91,7 +94,7 @@ function emptyDay() {
     workout: { types: [], runKm: null, burpees: 0, notes: "" },
     calfRaises: 0, eyeBlinking: 0, supplements: false, soakedNuts: false,
     neuroMints: 0, nightDetox: false, meditation: false, yogaNidra: false,
-    body: { weightKg: null, waistCm: null, hipsCm: null, chestCm: null, armsCm: null, thighsCm: null },
+    body: { weightKg: null, weightSource: null, waistCm: null, hipsCm: null, chestCm: null, armsCm: null, thighsCm: null },
     mood: null,
   };
 }
@@ -117,9 +120,12 @@ function sanitizeDay(raw) {
   }
   if (raw.body && typeof raw.body === "object") {
     for (const k of Object.keys(day.body)) {
+      if (k === "weightSource") continue;
       const v = raw.body[k];
       day.body[k] = v != null && Number.isFinite(+v) ? +v : null;
     }
+    day.body.weightSource = day.body.weightKg == null ? null
+      : raw.body.weightSource === "health" ? "health" : "manual";
   }
   for (const def of MEALS) {
     const m = raw.meals?.[def.id]; if (!m || typeof m !== "object") continue;
@@ -396,6 +402,7 @@ function sanitizeSettings(raw) {
     onboarded: raw.onboarded === true,
     milestoneNotifications: raw.milestoneNotifications !== false,
     includeMeasurementsInSummary: raw.includeMeasurementsInSummary === true,
+    includeRunsInSummary: raw.includeRunsInSummary === true,
     measurementUnit: raw.measurementUnit === "inches" ? "inches" : "cm",
     goals: { ...base.goals, ...(raw.goals && typeof raw.goals === "object" ? raw.goals : {}) },
   };
@@ -411,11 +418,12 @@ async function loadState() {
       .map(([k, v]) => [k, sanitizeDay(v)]));
     measurements = sanitizeMeasurements(raw.measurements);
     if (!measurements.length) measurements = measurementsFromEntries(); // legacy body fields
-  } catch { settings = structuredClone(DEFAULT_SETTINGS); entries = new Map(); measurements = []; }
+    runs = sanitizeRuns(raw.runs);
+  } catch { settings = structuredClone(DEFAULT_SETTINGS); entries = new Map(); measurements = []; runs = []; }
 }
 async function persist() {
   await storage.set(STORAGE_KEY,
-    JSON.stringify({ version: 2, settings, entries: Object.fromEntries(entries), measurements }));
+    JSON.stringify({ version: 3, settings, entries: Object.fromEntries(entries), measurements, runs }));
 }
 async function saveSettings() { await persist(); }
 function scheduleSave() {
@@ -457,7 +465,7 @@ function renderAll() {
   renderWeekStrip(); renderProgress(); renderChecklist(); renderDashboard();
   const preview = $("summaryPreview");
   if (preview) preview.textContent = buildSummary();
-  syncMeasurementCheckbox();
+  syncMeasurementCheckbox(); syncRunCheckbox();
 }
 function renderWeekStrip() {
   const strip = $("weekStrip"); strip.innerHTML = "";
@@ -781,6 +789,7 @@ function renderChecklist() {
         note.classList.add("good"); body.appendChild(note);
       }
     }, `goal ${g.stepsGoal.toLocaleString()} steps`));
+  root.appendChild(runCard());
   root.appendChild(optionalGroup("Workout & work-hour breaks (optional)", [
     itemCard("Workout", true, d.workout.types.length ? 1 : 0, () => {}, (body) => {
       const chips = document.createElement("div"); chips.className = "chips";
@@ -858,7 +867,7 @@ function bodyCard(d) {
     ${due ? `<p class="sunday-prompt">📏 Sunday check-in: time for this week's weight and tape measurements.
       Use a soft tape: snug on the skin, not tight.</p>` : ""}
     <p class="muted">${latest
-      ? `Latest ${esc(shortDate(latest.date))}: weight ${latest.weightKg ?? "–"} kg · waist ${fmtLen(latest.waistCm)} · hips ${fmtLen(latest.hipsCm)}${whr ? ` · waist-hip ${whr}` : ""}`
+      ? `Latest ${esc(shortDate(latest.date))}: weight ${latest.weightKg ?? "–"} kg${latest.weightKg != null ? ` (${weightSourceLabel(latest)})` : ""} · waist ${fmtLen(latest.waistCm)} · hips ${fmtLen(latest.hipsCm)}${whr ? ` · waist-hip ${whr}` : ""}`
       : "No measurements yet. Weigh in and tape neck, upper arm, chest, waist, hips and thigh — Sunday mornings work best."}</p>`;
   const btn = document.createElement("button");
   btn.type = "button"; btn.className = "btn primary";
@@ -869,6 +878,22 @@ function bodyCard(d) {
     renderDashboard();
   };
   card.appendChild(btn);
+  // Manual weight entry right on Today (Apple Health sync in Muse is the
+  // alternative; a manual weight is never overwritten by a sync).
+  const weightRow = document.createElement("div"); weightRow.className = "btn-row";
+  weightRow.innerHTML = `<label>Weight today (kg, manual)
+      <input id="todayWeightKg" type="number" min="20" max="400" step="0.1"
+        placeholder="${latest?.weightKg ?? "kg"}"></label>`;
+  const weightBtn = document.createElement("button");
+  weightBtn.type = "button"; weightBtn.className = "btn";
+  weightBtn.textContent = "Save weight";
+  weightBtn.onclick = async () => {
+    const v = +document.getElementById("todayWeightKg")?.value;
+    if (!saveManualWeight(todayKey(), v)) { alert("Enter a plausible weight in kg."); return; }
+    await persist(); renderAll();
+  };
+  weightRow.appendChild(weightBtn);
+  card.appendChild(weightRow);
   const moodLabel = document.createElement("div"); moodLabel.textContent = "Mood"; moodLabel.style.marginTop = "14px";
   const moodRow = document.createElement("div"); moodRow.className = "mood-row";
   for (const mood of ["😞", "😐", "🙂", "😄"]) {
@@ -881,116 +906,6 @@ function bodyCard(d) {
   return card;
 }
 
-// ---------------------------------------------------------- body measurements
-// Weekly (Sunday-morning) weight + tape measurements. Stored as a dated list
-// in the same storage blob; lengths always in cm, weight in kg — the
-// cm/inches toggle is display-only. Blank by default; no values baked in.
-const MEASURE_SITES = [
-  { id: "neckCm", label: "Neck", hint: "around the base of the neck" },
-  { id: "upperArmCm", label: "Upper arm", hint: "midway shoulder to elbow, arm relaxed" },
-  { id: "chestCm", label: "Chest", hint: "fullest part, tape level under the arms" },
-  { id: "waistCm", label: "Waist", hint: "narrowest point, usually just above the navel" },
-  { id: "hipsCm", label: "Hips", hint: "fullest part of the hips/bottom" },
-  { id: "thighCm", label: "Thigh", hint: "fullest part of one thigh" },
-];
-const MEASURE_FIELDS = ["weightKg", ...MEASURE_SITES.map((x) => x.id)];
-const CM_PER_INCH = 2.54;
-const measureUnit = () => settings.measurementUnit === "inches" ? "inches" : "cm";
-const toDisplayLen = (cm) => cm == null ? null : measureUnit() === "inches" ? round(cm / CM_PER_INCH, 1) : round(cm, 1);
-const fromDisplayLen = (v) => v === "" || v == null || !Number.isFinite(+v) ? null
-  : round(measureUnit() === "inches" ? +v * CM_PER_INCH : +v, 1);
-const fmtLen = (cm) => cm == null ? "–" : `${toDisplayLen(cm)} ${measureUnit() === "inches" ? "in" : "cm"}`;
-const fmtDeltaLen = (cm) => cm == null ? "" : `${cm > 0 ? "+" : ""}${toDisplayLen(cm)} ${measureUnit() === "inches" ? "in" : "cm"}`;
-function sanitizeMeasurement(raw) {
-  if (!raw || typeof raw !== "object" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date || "")) return null;
-  const out = { date: raw.date };
-  const ranges = { weightKg: [20, 400], neckCm: [15, 80], upperArmCm: [10, 80],
-    chestCm: [40, 220], waistCm: [30, 250], hipsCm: [40, 250], thighCm: [20, 120] };
-  let any = false;
-  for (const f of MEASURE_FIELDS) {
-    const v = raw[f];
-    const [lo, hi] = ranges[f];
-    out[f] = v != null && Number.isFinite(+v) && +v >= lo && +v <= hi ? round(+v, 1) : null;
-    if (out[f] != null) any = true;
-  }
-  return any ? out : null;
-}
-function sanitizeMeasurements(raw) {
-  if (!Array.isArray(raw)) return [];
-  const byDate = new Map();
-  for (const item of raw.slice(0, 520)) {
-    const m = sanitizeMeasurement(item);
-    if (m) byDate.set(m.date, m); // one entry per date; last wins
-  }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-}
-// Legacy: body values used to live on daily entries (carried forward).
-// Seed weekly entries from them, collapsing carried-forward repeats.
-function measurementsFromEntries() {
-  const out = []; let lastKey = "";
-  for (const key of [...entries.keys()].sort()) {
-    const b = entries.get(key).body || {};
-    const m = sanitizeMeasurement({ date: key, weightKg: b.weightKg, chestCm: b.chestCm,
-      waistCm: b.waistCm, hipsCm: b.hipsCm, upperArmCm: b.armsCm, thighCm: b.thighsCm });
-    if (!m) continue;
-    const tuple = MEASURE_FIELDS.map((f) => m[f] ?? "").join("|");
-    if (tuple === lastKey) continue;
-    lastKey = tuple; out.push(m);
-  }
-  return out;
-}
-const latestMeasurement = () => measurements.at(-1) || null;
-const prevMeasurement = () => measurements.length > 1 ? measurements.at(-2) : null;
-const waistHipRatio = (m) => m && m.waistCm && m.hipsCm ? round(m.waistCm / m.hipsCm, 2) : null;
-function measurementDue() {
-  // Due on Sunday morning if nothing recorded in the last 7 days.
-  const latest = latestMeasurement();
-  const isSunday = new Date(`${todayKey()}T12:00:00`).getDay() === 0;
-  const stale = !latest || latest.date < addDays(todayKey(), -6);
-  return { isSunday, stale, due: isSunday && stale, latest };
-}
-function upsertMeasurement(m) {
-  const clean = sanitizeMeasurement(m);
-  if (!clean) return null;
-  measurements = sanitizeMeasurements([...measurements.filter((x) => x.date !== clean.date), clean]);
-  // Mirror into that day's body fields so summaries/weight trend stay in sync.
-  const d = getDay(clean.date);
-  d.body = { weightKg: clean.weightKg, waistCm: clean.waistCm, hipsCm: clean.hipsCm,
-             chestCm: clean.chestCm, armsCm: clean.upperArmCm, thighsCm: clean.thighCm };
-  return clean;
-}
-function measurementDelta(field) {
-  const cur = latestMeasurement(), prev = prevMeasurement();
-  if (!cur || !prev || cur[field] == null || prev[field] == null) return null;
-  return round(cur[field] - prev[field], 1);
-}
-function measurementsSummaryText() {
-  if (!measurements.length) return "No body measurements recorded yet.";
-  const lines = measurements.slice(-12).map((m) =>
-    `${m.date}: weight ${m.weightKg ?? "–"} kg, ` +
-    MEASURE_SITES.map((x) => `${x.label.toLowerCase()} ${m[x.id] ?? "–"} cm`).join(", ") +
-    (waistHipRatio(m) ? `, waist-hip ratio ${waistHipRatio(m)}` : ""));
-  return `Weekly body measurements (tape, cm):\n${lines.join("\n")}`;
-}
-// Buddy-summary measurements block. CONSENT RULE: only ever called when the
-// user has ticked "Include body measurements & weight in WhatsApp/email
-// summary" (settings.includeMeasurementsInSummary, default OFF). Latest entry
-// on/before the summary date, with change vs the previous entry.
-function measurementSummaryLine(key = selectedDate) {
-  const upto = measurements.filter((m) => m.date <= key);
-  const cur = upto.at(-1); if (!cur) return null;
-  const prev = upto.length > 1 ? upto.at(-2) : null;
-  const delta = (f, fmt) => prev && cur[f] != null && prev[f] != null && cur[f] !== prev[f]
-    ? ` (${cur[f] > prev[f] ? "+" : ""}${fmt(round(cur[f] - prev[f], 1))} vs prev)` : "";
-  const parts = [];
-  if (cur.weightKg != null) parts.push(`Weight ${cur.weightKg} kg${delta("weightKg", (v) => `${v} kg`)}`);
-  for (const site of MEASURE_SITES)
-    if (cur[site.id] != null)
-      parts.push(`${site.label} ${fmtLen(cur[site.id])}${delta(site.id, (v) => fmtLen(Math.abs(v)).replace(/^/, v < 0 ? "-" : ""))}`);
-  const whr = waistHipRatio(cur);
-  if (whr) parts.push(`Waist-hip ratio ${whr}`);
-  return parts.length ? `• Body measurements (${shortDate(cur.date)}): ${parts.join(" · ")}` : null;
-}
 
 // ------------------------------------------------------------------ dashboard
 function barRow(label, value, reference, unit, invert = false) {
@@ -1416,178 +1331,11 @@ function renderMonthAnalysis() {
 }
 
 
-// ---- Analyse > Body: visual weekly measurements
-function bodyDiagramSvg(m) {
-  // Simple front silhouette with tape rings; tapping a ring edits that site.
-  const rings = {
-    neckCm:     { y: 62,  rx: 16, label: "Neck" },
-    chestCm:    { y: 108, rx: 42, label: "Chest" },
-    upperArmCm: { y: 118, rx: 13, cx: 52, label: "Upper arm" },
-    waistCm:    { y: 150, rx: 36, label: "Waist" },
-    hipsCm:     { y: 182, rx: 42, label: "Hips" },
-    thighCm:    { y: 228, rx: 17, cx: 84, label: "Thigh" },
-  };
-  const ringSvg = Object.entries(rings).map(([id, r]) => {
-    const cx = r.cx ?? 110;
-    const val = m ? fmtLen(m[id]) : "–";
-    return `<g class="tape-ring" data-measure-site="${id}" role="button" tabindex="0"
-        aria-label="Edit ${r.label}, currently ${val}">
-      <ellipse cx="${cx}" cy="${r.y}" rx="${r.rx}" ry="7" fill="none" stroke="#15803d" stroke-width="3"/>
-      <title>${r.label}: ${val} — tap to edit</title></g>`;
-  }).join("");
-  return `<svg class="body-diagram" viewBox="0 0 220 330" role="img"
-      aria-label="Body diagram with measurement tape lines">
-    <circle cx="110" cy="34" r="22" fill="#f3e2cf" stroke="#94a39a"/>
-    <path d="M92 54 Q110 46 128 54 L138 96 Q140 140 132 176 L128 210 L122 300 L104 300 L110 222 L116 300 L98 300 L92 210 L88 176 Q80 140 82 96 Z"
-      fill="#dcefe2" stroke="#94a39a" stroke-width="1.5"/>
-    <path d="M84 66 Q58 92 50 150 L44 196" fill="none" stroke="#c9a888" stroke-width="13" stroke-linecap="round"/>
-    <path d="M136 66 Q162 92 170 150 L176 196" fill="none" stroke="#c9a888" stroke-width="13" stroke-linecap="round"/>
-    <path d="M88 176 L132 176 L130 216 L90 216 Z" fill="#475569"/>
-    ${ringSvg}
-  </svg>`;
-}
-function trendSvg(field, label, unit, isLength = true) {
-  const rows = measurements.filter((m) => m[field] != null).slice(-26);
-  if (rows.length < 2)
-    return `<div class="trend-card"><h3>${esc(label)}</h3><p class="muted">Two weekly entries draw the trend.</p></div>`;
-  const vals = rows.map((m) => isLength ? toDisplayLen(m[field]) : m[field]);
-  const min = Math.min(...vals), max = Math.max(...vals);
-  const pad = Math.max((max - min) * 0.25, isLength ? 0.5 : 0.5);
-  const x = (i) => 8 + (i / (rows.length - 1)) * 284;
-  const y = (v) => 78 - ((v - (min - pad)) / ((max + pad) - (min - pad))) * 62;
-  const path = vals.map((v, i) => `${i ? "L" : "M"}${round(x(i), 1)},${round(y(v), 1)}`).join(" ");
-  const dots = vals.map((v, i) => `<circle cx="${round(x(i), 1)}" cy="${round(y(v), 1)}" r="3" fill="#15803d"><title>${rows[i].date}: ${v} ${unit}</title></circle>`).join("");
-  const delta = round(vals.at(-1) - vals[0], 1);
-  return `<div class="trend-card"><h3>${esc(label)}</h3>
-    <svg class="chart" viewBox="0 0 300 96" role="img" aria-label="${esc(label)} trend">
-      <path d="${path}" fill="none" stroke="#15803d" stroke-width="2.5"/>${dots}
-      <text x="8" y="94" font-size="10" fill="#5f6b64">${esc(shortDate(rows[0].date))} · ${vals[0]} ${unit}</text>
-      <text x="292" y="94" font-size="10" text-anchor="end" fill="#5f6b64">${esc(shortDate(rows.at(-1).date))} · ${vals.at(-1)} ${unit}</text>
-    </svg>
-    <p class="muted">${delta > 0 ? "+" : ""}${delta} ${unit} since ${esc(shortDate(rows[0].date))}</p></div>`;
-}
-function renderBodyAnalysis() {
-  const latest = latestMeasurement(), prev = prevMeasurement();
-  const { due, stale } = measurementDue();
-  const unit = measureUnit();
-  const edit = measurements.find((m) => m.date === measureEditDate) || null;
-  const formDate = edit ? edit.date : todayKey();
-  const fv = (f) => edit && edit[f] != null ? (f === "weightKg" ? edit[f] : toDisplayLen(edit[f])) : "";
-  const chip = (field, isLength = true) => {
-    const d = measurementDelta(field);
-    if (d == null) return "";
-    const text = isLength ? fmtDeltaLen(d) : `${d > 0 ? "+" : ""}${d} kg`;
-    const cls = d === 0 ? "" : (field === "upperArmCm" || field === "chestCm" || field === "thighCm")
-      ? (d > 0 ? "up-good" : "down") : (d < 0 ? "down-good" : "up");
-    return `<span class="delta-chip ${cls}" title="vs previous entry">${esc(text)}</span>`;
-  };
-  const rows = MEASURE_SITES.map((site) => `
-    <button type="button" class="measure-row" data-measure-site="${site.id}">
-      <span class="measure-name">${esc(site.label)}<span class="muted small-text"> · ${esc(site.hint)}</span></span>
-      <span class="measure-val">${latest ? fmtLen(latest[site.id]) : "–"} ${chip(site.id)}</span>
-    </button>`).join("");
-  const whr = waistHipRatio(latest), whrPrev = waistHipRatio(prev);
-  const history = [...measurements].reverse().slice(0, 26).map((m) => `<tr>
-      <td><button type="button" class="link-btn" data-measure-edit="${m.date}">${esc(shortDate(m.date))}</button></td>
-      <td>${m.weightKg ?? "–"}</td>${MEASURE_SITES.map((x) => `<td>${m[x.id] == null ? "–" : toDisplayLen(m[x.id])}</td>`).join("")}
-      <td>${waistHipRatio(m) ?? "–"}</td></tr>`).join("");
-  return `
-  <p class="analysis-range">Weekly weight &amp; tape measurements · Sunday mornings</p>
-  ${due || (stale && latest) ? `<div class="card sunday-card"><h2>📏 ${due ? "Sunday check-in" : "Measurements due"}</h2>
-    <p>${latest ? `Last recorded ${esc(shortDate(latest.date))}.` : "Nothing recorded yet."}
-    Weigh yourself, then tape each site. Use a soft tape: snug on the skin, not tight.</p></div>` : ""}
-  <div class="card">
-    <div class="measure-head"><h2>${latest ? `Latest · ${esc(shortDate(latest.date))}` : "Body measurements"}</h2>
-      <div class="unit-toggle" role="group" aria-label="Measurement unit">
-        <button type="button" data-measure-unit="cm" class="${unit === "cm" ? "active" : ""}">cm</button>
-        <button type="button" data-measure-unit="inches" class="${unit === "inches" ? "active" : ""}">inches</button>
-      </div></div>
-    <p class="muted">Use a soft tape: snug on the skin, not tight. Tap a measurement (or a tape ring) to change it.</p>
-    <div class="body-layout">
-      ${bodyDiagramSvg(latest)}
-      <div class="measure-list">
-        <button type="button" class="measure-row" data-measure-site="weightKg">
-          <span class="measure-name">Weight</span>
-          <span class="measure-val">${latest?.weightKg != null ? `${latest.weightKg} kg` : "–"} ${chip("weightKg", false)}</span>
-        </button>
-        ${rows}
-        <div class="measure-row static"><span class="measure-name">Waist-hip ratio</span>
-          <span class="measure-val">${whr ?? "–"}${whr != null && whrPrev != null
-            ? ` <span class="delta-chip">${round(whr - whrPrev, 2) > 0 ? "+" : ""}${round(whr - whrPrev, 2)}</span>` : ""}</span></div>
-        ${goals().targetWeightKg != null && latest?.weightKg != null
-          ? `<p class="muted">${round(Math.abs(latest.weightKg - goals().targetWeightKg), 1)} kg ${latest.weightKg > goals().targetWeightKg ? "above" : "below"} your ${goals().targetWeightKg} kg target.</p>` : ""}
-      </div>
-    </div>
-  </div>
-  <div class="card"><h2>${edit ? `Edit ${esc(shortDate(edit.date))}` : "Add this week's measurements"}</h2>
-    <label>Date <input id="measureDate" type="date" value="${formDate}" max="${todayKey()}"></label>
-    <div class="grid2">
-      <label>Weight (kg) <input id="measure-weightKg" type="number" min="20" max="400" step="0.1" value="${fv("weightKg")}" placeholder="kg"></label>
-      ${MEASURE_SITES.map((x) => `<label>${esc(x.label)} (${unit === "inches" ? "in" : "cm"})
-        <input id="measure-${x.id}" type="number" min="0" step="0.1" value="${fv(x.id)}" placeholder="${unit === "inches" ? "inches" : "cm"}"></label>`).join("")}
-    </div>
-    <div class="btn-row">
-      <button type="button" class="btn primary" id="measureSave">${edit ? "Save changes" : "Save measurements"}</button>
-      ${edit ? `<button type="button" class="btn" id="measureCancel">Cancel edit</button>
-               <button type="button" class="btn danger-btn" id="measureDelete">Delete entry</button>` : ""}
-    </div>
-    <p class="muted" id="measureMessage" role="status"></p>
-    ${analyseButton("body", "measurements")}
-  </div>
-  <div class="card"><h2>Trends</h2>
-    <div class="trend-grid">
-      ${trendSvg("weightKg", "Weight", "kg", false)}
-      ${MEASURE_SITES.map((x) => trendSvg(x.id, x.label, unit === "inches" ? "in" : "cm")).join("")}
-    </div>
-  </div>
-  <div class="card"><h2>History</h2>
-    ${measurements.length ? `<div class="table-wrap"><table>
-      <tr><th>Date</th><th>kg</th>${MEASURE_SITES.map((x) => `<th>${esc(x.label)}</th>`).join("")}<th>W/H</th></tr>
-      ${history}</table></div>
-      <p class="muted">Lengths in ${unit === "inches" ? "inches" : "cm"}. Tap a date to edit that entry.</p>`
-      : '<p class="muted">Your weekly entries will build a history here.</p>'}
-  </div>`;
-}
-function bindBodyAnalysis(root) {
-  root.querySelectorAll("[data-measure-unit]").forEach((b) => {
-    b.onclick = async () => { settings.measurementUnit = b.dataset.measureUnit; await persist(); renderDashboard(); };
-  });
-  root.querySelectorAll("[data-measure-site]").forEach((el) => {
-    const focus = () => {
-      const input = $(`measure-${el.dataset.measureSite}`);
-      if (input) { input.scrollIntoView({ behavior: "smooth", block: "center" }); input.focus(); input.select?.(); }
-    };
-    el.onclick = focus;
-    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focus(); } };
-  });
-  root.querySelectorAll("[data-measure-edit]").forEach((b) => {
-    b.onclick = () => { measureEditDate = b.dataset.measureEdit; renderDashboard(); };
-  });
-  const save = $("measureSave");
-  if (save) save.onclick = async () => {
-    const date = $("measureDate").value;
-    if (!date || date > todayKey()) { $("measureMessage").textContent = "Pick a date up to today."; return; }
-    const m = { date, weightKg: $("measure-weightKg").value === "" ? null : +$("measure-weightKg").value };
-    for (const x of MEASURE_SITES) m[x.id] = fromDisplayLen($(`measure-${x.id}`).value);
-    if (!upsertMeasurement(m)) { $("measureMessage").textContent = "Enter at least one plausible value."; return; }
-    measureEditDate = null;
-    await persist(); renderAll();
-  };
-  const cancel = $("measureCancel");
-  if (cancel) cancel.onclick = () => { measureEditDate = null; renderDashboard(); };
-  const del = $("measureDelete");
-  if (del) del.onclick = async () => {
-    if (!confirm(`Delete measurements for ${prettyDate(measureEditDate)}?`)) return;
-    measurements = measurements.filter((m) => m.date !== measureEditDate);
-    measureEditDate = null;
-    await persist(); renderAll();
-  };
-}
-
 function analysisPrompt(kind) {
   const ref = refFor();
   const caveat = "Glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar. Give practical Indian-food fixes, no medical advice or supplement doses.";
   if (kind === "day") return aiPrompt();
+  if (kind === "run") return `Please analyse my running from my Daily Accountability tracker. Comment on weekly distance, pace trend, consistency and one practical focus for next week. No medical advice or diagnoses. Route coordinates are intentionally not included.\n\n${runsSummaryText()}`;
   if (kind === "body") return `Please analyse my weekly body measurements from my Daily Accountability tracker. Comment on weight and tape-measurement trends, waist-hip ratio, and what to focus on next. No medical advice or diagnoses.\n\n${measurementsSummaryText()}${goals().targetWeightKg != null ? `\nTarget weight: ${goals().targetWeightKg} kg.` : ""}`;
   if (kind === "week") {
     const keys = Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i - 6));
@@ -1597,7 +1345,7 @@ function analysisPrompt(kind) {
     const lines = rows.map((r) => `${shortDate(r.key)}: ${r.pct == null ? "not logged" : `${r.pct}% done`}` +
       (r.loggedFood ? `, ~${Math.round(r.nutrition.kcal)} kcal, ${round(r.nutrition.protein, 0)}g protein, GL ${round(r.nutrition.gl, 0)}` : "") +
       (r.entry ? `, ${r.entry.steps.toLocaleString()} steps, air-fried veggies ${r.entry.airFriedVeggies ? "had" : "missed"}` : ""));
-    return `Please analyse my week from my Daily Accountability tracker (${shortDate(keys[0])} – ${shortDate(keys.at(-1))}). Give: patterns you see, what went well, what was low, and 3-4 practical fixes for next week. ${caveat}\n\n${lines.join("\n")}\n\nAverages over ${logged.length} days with logged food: ${Math.round(avg.kcal)} kcal, protein ${round(avg.protein, 1)}g, fibre ${round(avg.fibre, 1)}g, glycemic load ${round(avg.gl, 1)} (reference ~${ref.kcal} kcal, ${ref.protein}g protein, GL guide ${ref.glLimit}).\n\n${measurementsSummaryText()}`;
+    return `Please analyse my week from my Daily Accountability tracker (${shortDate(keys[0])} – ${shortDate(keys.at(-1))}). Give: patterns you see, what went well, what was low, and 3-4 practical fixes for next week. ${caveat}\n\n${lines.join("\n")}\n\nAverages over ${logged.length} days with logged food: ${Math.round(avg.kcal)} kcal, protein ${round(avg.protein, 1)}g, fibre ${round(avg.fibre, 1)}g, glycemic load ${round(avg.gl, 1)} (reference ~${ref.kcal} kcal, ${ref.protein}g protein, GL guide ${ref.glLimit}).\n\n${measurementsSummaryText()}\n\n${runsSummaryText()}`;
   }
   const ym = analysisMonth || selectedDate.slice(0, 7);
   const [y, m] = ym.split("-").map(Number);
@@ -1608,7 +1356,7 @@ function analysisPrompt(kind) {
   const logged = rows.filter((r) => r.loggedFood);
   const avg = avgNutrition(logged);
   const wc = weightChange(rows);
-  return `Please analyse my month from my Daily Accountability tracker (${monthLabel(ym)}). Give: consistency patterns, what went well, what was low, and 3-4 practical fixes for next month. ${caveat}\n\nLogged ${present.length} days (${logged.length} with food). Average completion ${present.length ? Math.round(avgOf(present, (r) => r.pct)) : 0}%. Air-fried veggies before lunch on ${present.filter((r) => r.entry.airFriedVeggies).length} of ${present.length} logged days. Steps total ${present.reduce((s, r) => s + r.entry.steps, 0).toLocaleString()}.${wc ? ` Weight ${wc.first.entry.body.weightKg} kg → ${wc.last.entry.body.weightKg} kg (${wc.delta > 0 ? "+" : ""}${wc.delta} kg).` : ""}\n\nAverages over days with logged food: ${Math.round(avg.kcal)} kcal, protein ${round(avg.protein, 1)}g, fibre ${round(avg.fibre, 1)}g, glycemic load ${round(avg.gl, 1)} (reference ~${ref.kcal} kcal, ${ref.protein}g protein, GL guide ${ref.glLimit}).\n\n${measurementsSummaryText()}`;
+  return `Please analyse my month from my Daily Accountability tracker (${monthLabel(ym)}). Give: consistency patterns, what went well, what was low, and 3-4 practical fixes for next month. ${caveat}\n\nLogged ${present.length} days (${logged.length} with food). Average completion ${present.length ? Math.round(avgOf(present, (r) => r.pct)) : 0}%. Air-fried veggies before lunch on ${present.filter((r) => r.entry.airFriedVeggies).length} of ${present.length} logged days. Steps total ${present.reduce((s, r) => s + r.entry.steps, 0).toLocaleString()}.${wc ? ` Weight ${wc.first.entry.body.weightKg} kg → ${wc.last.entry.body.weightKg} kg (${wc.delta > 0 ? "+" : ""}${wc.delta} kg).` : ""}\n\nAverages over days with logged food: ${Math.round(avg.kcal)} kcal, protein ${round(avg.protein, 1)}g, fibre ${round(avg.fibre, 1)}g, glycemic load ${round(avg.gl, 1)} (reference ~${ref.kcal} kcal, ${ref.protein}g protein, GL guide ${ref.glLimit}).\n\n${measurementsSummaryText()}\n\n${runsSummaryText()}`;
 }
 
 function renderDashboard() {
@@ -1621,8 +1369,10 @@ function renderDashboard() {
   root.innerHTML = analysisTab === "week" ? renderWeekAnalysis()
     : analysisTab === "month" ? renderMonthAnalysis()
     : analysisTab === "body" ? renderBodyAnalysis()
+    : analysisTab === "run" ? renderRunAnalysis()
     : renderDayAnalysis();
   if (analysisTab === "body") bindBodyAnalysis(root);
+  if (analysisTab === "run") bindRunAnalysis(root);
   bindAnalyseButtons(root);
   root.querySelectorAll("[data-month-nav]").forEach((b) => {
     b.onclick = () => {
@@ -1690,6 +1440,11 @@ function buildSummary(key = selectedDate, opts = {}) {
     const mLine = measurementSummaryLine(key);
     if (mLine) lines.push(mLine);
   }
+  // Runs go to the buddy ONLY with explicit checkbox consent; never route.
+  if (settings.includeRunsInSummary === true && opts.runs !== false) {
+    const rLine = runSummaryLine(key);
+    if (rLine) lines.push(rLine);
+  }
   if (d.mood) lines.push(`• Mood ${d.mood}`);
   const n = dayNutrition(d).total;
   if (n.kcal > 0) lines.push(`• Est. ${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · glycemic load ${round(n.gl, 1)}`);
@@ -1700,7 +1455,7 @@ function weeklySummary() {
   const parts = [];
   for (let i = 6; i >= 0; i--) {
     const key = addDays(selectedDate, -i);
-    if (entries.has(key)) parts.push(buildSummary(key, { measurements: false })); // once, in today's summary
+    if (entries.has(key)) parts.push(buildSummary(key, { measurements: false, runs: false })); // once, in today's summary
   }
   const { streak, weekScore } = streakAndWeek();
   return `${parts.join("\n\n")}\n\nStreak: ${streak} days · Week score: ${weekScore}%`;
@@ -1711,7 +1466,7 @@ function csvExport() {
     "Air fried veggies (before lunch)", "Sautéed vegetables", "Rotis (lunch)", "Rotis (dinner)", "Steps", "Workout", "Running (km)", "Burpees",
     "Calf raise rounds", "Eye blinking rounds", "Supplements", "Soaked nuts", "Neuro mints",
     "Night detox", "Meditation", "Yoga Nidra", "Weight (kg)", "Waist (cm)", "Hips (cm)", "Chest (cm)",
-    "Arms (cm)", "Thighs (cm)", "Neck (cm)", "Upper arm (cm)", "Thigh (cm)", "Waist-hip ratio", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
+    "Arms (cm)", "Thighs (cm)", "Neck (cm)", "Upper arm (cm)", "Thigh (cm)", "Waist-hip ratio", "Run distance (km)", "Run time", "Run avg pace (/km)", "Run avg HR (bpm)", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
     "Iron mg", "Calcium mg", "Vitamin C mg", "Vitamin B12 mcg", "Vitamin B6 mg", "Caffeine mg", "Est. glycemic load"];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = [...entries.keys()].sort().map((key) => {
@@ -1732,6 +1487,13 @@ function csvExport() {
       ...(() => { const m = measurements.find((x) => x.date === key);
         return [m?.neckCm ?? "", m?.upperArmCm ?? d.body.armsCm ?? "", m?.thighCm ?? d.body.thighsCm ?? "",
                 waistHipRatio(m) ?? (d.body.waistCm && d.body.hipsCm ? round(d.body.waistCm / d.body.hipsCm, 2) : "")]; })(),
+      ...(() => { const dr = runsOn(key);
+        const dist = dr.reduce((s, r) => s + r.distanceM, 0);
+        const mov = dr.reduce((s, r) => s + r.movingSec, 0);
+        const hrs = dr.filter((r) => r.hrAvgBpm);
+        return [dr.length ? round(dist / 1000, 2) : "", dr.length ? fmtDuration(mov) : "",
+                dr.length ? fmtPace(paceSecPerKm(dist, mov)) : "",
+                hrs.length ? Math.round(hrs.reduce((s, r) => s + r.hrAvgBpm, 0) / hrs.length) : ""]; })(),
       d.mood ?? "",
       Math.round(total.kcal), round(total.protein, 1), round(total.carbs, 1), round(total.fat, 1),
       round(total.fibre, 1), round(total.iron, 1), Math.round(total.calcium), Math.round(total.vitC),
@@ -1752,6 +1514,19 @@ function syncMeasurementCheckbox() {
     const el = $(id); if (el) el.checked = on;
   }
 }
+function syncRunCheckbox() {
+  const on = settings.includeRunsInSummary === true;
+  for (const id of ["includeRuns", "setIncludeRuns"]) {
+    const el = $(id); if (el) el.checked = on;
+  }
+}
+async function setIncludeRuns(on) {
+  settings.includeRunsInSummary = on === true;
+  syncRunCheckbox();
+  const preview = $("summaryPreview");
+  if (preview) preview.textContent = buildSummary();
+  try { await persist(); } catch { /* preference applies this session */ }
+}
 async function setIncludeMeasurements(on) {
   settings.includeMeasurementsInSummary = on === true;
   syncMeasurementCheckbox();
@@ -1770,6 +1545,9 @@ function fillSettingsForm() {
   $("setMilestoneNotifications").checked = settings.milestoneNotifications !== false;
   $("setIncludeMeasurements").checked = settings.includeMeasurementsInSummary === true;
   syncMeasurementCheckbox();
+  const setRuns = $("setIncludeRuns");
+  if (setRuns) setRuns.checked = settings.includeRunsInSummary === true;
+  syncRunCheckbox();
   const list = $("customDishList");
   if (list) {
     list.innerHTML = "";
@@ -1795,6 +1573,7 @@ function readSettingsForm() {
     buddyEmail: $("setBuddyEmail").value.trim(),
     milestoneNotifications: $("setMilestoneNotifications").checked,
     includeMeasurementsInSummary: $("setIncludeMeasurements").checked,
+    includeRunsInSummary: $("setIncludeRuns")?.checked === true,
     goals: {
       stepsGoal: Math.max(0, +$("setStepsGoal").value || 5000),
       hotWaterGoal: Math.max(0, +$("setHotWaterGoal").value || 2),
@@ -1858,6 +1637,8 @@ function bindStaticEvents() {
   $("copySummaryBtn").onclick = async () => { await navigator.clipboard.writeText(buildSummary()); alert("Summary copied."); };
   $("includeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
   $("setIncludeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
+  const incRuns = $("includeRuns"); if (incRuns) incRuns.onchange = (e) => setIncludeRuns(e.target.checked);
+  const setIncRuns = $("setIncludeRuns"); if (setIncRuns) setIncRuns.onchange = (e) => setIncludeRuns(e.target.checked);
   const sendAnalyse = $("analyseBtn");
   if (sendAnalyse) {
     sendAnalyse.textContent = `✨ Analyse day with ${analyseName()}`;
@@ -1865,7 +1646,7 @@ function bindStaticEvents() {
   }
   $("csvBtn").onclick = csvExport;
   $("backupBtn").onclick = () => download("daily-accountability-backup.json",
-    JSON.stringify({ version: 2, settings, entries: Object.fromEntries(entries), measurements }, null, 2), "application/json");
+    JSON.stringify({ version: 3, settings, entries: Object.fromEntries(entries), measurements, runs }, null, 2), "application/json");
   $("importInput").onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     try {
@@ -1881,6 +1662,7 @@ function bindStaticEvents() {
       if (Array.isArray(raw.measurements))
         measurements = sanitizeMeasurements([...measurements, ...raw.measurements]);
       else if (!measurements.length) measurements = measurementsFromEntries();
+      if (Array.isArray(raw.runs)) runs = sanitizeRuns([...runs, ...raw.runs]);
       await persist();
       selectedDate = todayKey(); renderAll();
       alert("Backup imported.");
@@ -1898,11 +1680,47 @@ function bindStaticEvents() {
     try {
       await storage.delete(STORAGE_KEY);
       await storage.delete(LEGACY_KEY);
-      entries = new Map(); measurements = []; measureEditDate = null;
+      entries = new Map(); measurements = []; bodyTracker.reset();
+      runs = []; runTracker.reset();
       settings = structuredClone(DEFAULT_SETTINGS);
       fillSettingsForm(); renderAll(); alert("All tracker data erased.");
     } catch (e) { alert(`Erase failed: ${e.message}`); }
   };
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") runTracker.onVisible();
+});
+
+// Run + body modules (run.js / body.js) with shared state injected. Created
+// before init() so loadState/rendering can use their APIs; the destructured
+// names keep every existing call site unchanged.
+const runTracker = createRunTracker({
+  esc, round, $, addDays, todayKey, shortDate, prettyDate, getDay,
+  statCards, analyseButton, emptyState, persist, renderAll, renderDashboard,
+  getRuns: () => runs, setRuns: (v) => { runs = v; },
+  getSelectedDate: () => selectedDate,
+  getAnalysisTab: () => analysisTab, setAnalysisTab: (v) => { analysisTab = v; },
+});
+const { sanitizeRuns, runsOn, runsSummaryText, runSummaryLine, runCard,
+        renderRunAnalysis, bindRunAnalysis, fmtDuration, fmtPace,
+        paceSecPerKm } = runTracker;
+const bodyTracker = createBodyTracker({
+  esc, round, $, addDays, todayKey, shortDate, prettyDate, getDay, goals,
+  analyseButton, persist, renderAll, renderDashboard,
+  getMeasurements: () => measurements, setMeasurements: (v) => { measurements = v; },
+  getEntries: () => entries, getSettings: () => settings,
+  getSelectedDate: () => selectedDate,
+});
+const { sanitizeMeasurements, measurementsFromEntries, measurementDue,
+        waistHipRatio, fmtLen, measurementsSummaryText,
+        measurementSummaryLine, renderBodyAnalysis, bindBodyAnalysis,
+        weightSourceLabel, saveManualWeight } = bodyTracker;
+// Host hook for Muse copies: push an Apple HealthKit weight in. Manual
+// weights for that date are kept (never silently overwritten); see body.js.
+window.__trackerApplyHealthWeight = async (date, weightKg) => {
+  const result = bodyTracker.applyHealthWeight(date, weightKg);
+  if (result.applied) { await persist(); renderAll(); }
+  return result;
+};
 init();
