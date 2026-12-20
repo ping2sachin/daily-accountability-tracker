@@ -66,10 +66,18 @@ person's copy is independent, which is exactly what keeps the data private.
   missing.
 - Meal quick chips, roti/katori counters, meal times, notes, body weight and
   measurements carried forward, mood, past-day viewing/editing.
-- **Dashboard:** macro/micro bars vs an average Indian man/woman reference,
-  per-meal tables, weekly averages, food-first supplement ideas, estimated
-  sugar/insulin (glycemic-load) curve by meal time, 7-day GL bars, weight
-  trend, streak (80%+) and week score.
+- **Analyse — Day / Week / Month tabs:** per-meal nutrition and insights for
+  the day; completion/calorie/protein/glycemic-load charts, averages,
+  patterns and best/worst days for the week; a completion heatmap calendar,
+  most-logged foods, streaks and weight change for the month. Macro/micro
+  bars vs an average Indian man/woman reference, food-first supplement
+  ideas, estimated sugar/insulin (glycemic-load) curve, and a
+  copy-for-AI-analysis prompt per period.
+- **Muse milestone notifications (Muse only):** your Muse can nudge you at
+  the right moments — morning start, pre-lunch air-fried veggies, evening
+  steps check, night wrap-up, weekly/monthly analysis — only when relevant,
+  and celebrate streaks and milestones. Toggle in Settings. Claude/browser
+  copies show milestones in-app only (artifacts can't proactively notify).
 - **Send & export:** WhatsApp summary to your coach, email summary (daily and
   weekly), copy summary, copy-for-AI-analysis prompt, CSV (Excel) export,
   JSON backup export/import, clear day, erase all data.
