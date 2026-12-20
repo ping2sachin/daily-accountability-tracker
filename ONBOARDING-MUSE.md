@@ -24,7 +24,11 @@ passwords in chat.
 1. **Read the repo.** At minimum: `README.md`, `SPEC.md`, this file, and the
    reference implementation `index.html`, `styles.css`, `app.js`, `dishes.js`.
    The spec is authoritative for behaviour; the code is the reference for
-   layout, scoring, dish data and summary formats.
+   layout, scoring, dish data and summary formats. Note (found in onboarding
+   testing): some GitHub read tools return a "successfully downloaded"
+   notice instead of file text — if that happens, use another read path
+   (code search, raw file view, or ask the user to upload the repo zip)
+   rather than guessing the contents.
 2. **Build a fullstack Muse space** (saved state, private to this user)
    replicating the reference app:
    - Today-first home: progress ring + %, "x of 9 goals done", streak/week
