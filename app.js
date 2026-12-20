@@ -10,6 +10,7 @@ import { DISHES, DISH_BY_NAME, dishNutrition } from "./dishes.js";
 const DEFAULT_SETTINGS = {
   coachWhatsapp: "", coachEmail: "", customDishes: [], onboarded: false,
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
+  includeMeasurementsInSummary: false, // consent: measurements in coach summary ONLY if ticked
   measurementUnit: "cm", // "cm" | "inches" — display only; stored in cm
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
@@ -393,6 +394,7 @@ function sanitizeSettings(raw) {
     customDishes: sanitizeCustomDishes(raw.customDishes),
     onboarded: raw.onboarded === true,
     milestoneNotifications: raw.milestoneNotifications !== false,
+    includeMeasurementsInSummary: raw.includeMeasurementsInSummary === true,
     measurementUnit: raw.measurementUnit === "inches" ? "inches" : "cm",
     goals: { ...base.goals, ...(raw.goals && typeof raw.goals === "object" ? raw.goals : {}) },
   };
@@ -454,6 +456,7 @@ function renderAll() {
   renderWeekStrip(); renderProgress(); renderChecklist(); renderDashboard();
   const preview = $("summaryPreview");
   if (preview) preview.textContent = buildSummary();
+  syncMeasurementCheckbox();
 }
 function renderWeekStrip() {
   const strip = $("weekStrip"); strip.innerHTML = "";
@@ -968,6 +971,25 @@ function measurementsSummaryText() {
     (waistHipRatio(m) ? `, waist-hip ratio ${waistHipRatio(m)}` : ""));
   return `Weekly body measurements (tape, cm):\n${lines.join("\n")}`;
 }
+// Coach-summary measurements block. CONSENT RULE: only ever called when the
+// user has ticked "Include body measurements & weight in WhatsApp/email
+// summary" (settings.includeMeasurementsInSummary, default OFF). Latest entry
+// on/before the summary date, with change vs the previous entry.
+function measurementSummaryLine(key = selectedDate) {
+  const upto = measurements.filter((m) => m.date <= key);
+  const cur = upto.at(-1); if (!cur) return null;
+  const prev = upto.length > 1 ? upto.at(-2) : null;
+  const delta = (f, fmt) => prev && cur[f] != null && prev[f] != null && cur[f] !== prev[f]
+    ? ` (${cur[f] > prev[f] ? "+" : ""}${fmt(round(cur[f] - prev[f], 1))} vs prev)` : "";
+  const parts = [];
+  if (cur.weightKg != null) parts.push(`Weight ${cur.weightKg} kg${delta("weightKg", (v) => `${v} kg`)}`);
+  for (const site of MEASURE_SITES)
+    if (cur[site.id] != null)
+      parts.push(`${site.label} ${fmtLen(cur[site.id])}${delta(site.id, (v) => fmtLen(Math.abs(v)).replace(/^/, v < 0 ? "-" : ""))}`);
+  const whr = waistHipRatio(cur);
+  if (whr) parts.push(`Waist-hip ratio ${whr}`);
+  return parts.length ? `• Body measurements (${shortDate(cur.date)}): ${parts.join(" · ")}` : null;
+}
 
 // ------------------------------------------------------------------ dashboard
 function barRow(label, value, reference, unit, invert = false) {
@@ -1122,8 +1144,62 @@ function supplementIdeasCard(logged, ref) {
     <p class="muted">Vitamin D and omega-3 aren't tracked; low vitamin D is common in India — a blood test is worth asking about. Estimates only, not medical advice.</p>
   </div>`;
 }
-function copyAiButton(kind, label) {
-  return `<button class="btn primary big" type="button" data-copy-analysis="${kind}">📋 ${esc(label)}</button>`;
+// "Analyse with Muse" is the primary action (not copy-paste): Muse-built
+// copies wire it to native in-app/chat analysis, the Claude artifact calls
+// Claude in-artifact, and the plain browser reference honestly falls back to
+// copying the prompt. Hosts may inject window.__trackerAnalyse(prompt, kind)
+// returning analysis text (Muse space action / Claude complete()).
+const analysePlatform = () =>
+  typeof window !== "undefined" && typeof window.__trackerAnalyse === "function" ? "muse"
+  : typeof window !== "undefined" && window.Muse && typeof window.claude.complete === "function" ? "claude"
+  : storage.backend === "claude" ? "claude" : "browser";
+const analyseName = () => analysePlatform() === "claude" ? "Claude" : "Muse";
+function analyseButton(kind, periodLabel) {
+  return `<button class="btn primary big" type="button" data-analyse="${kind}">✨ Analyse ${esc(periodLabel)} with ${analyseName()}</button>
+  <button class="btn small ghost analyse-copy" type="button" data-copy-prompt="${kind}">Copy prompt instead</button>
+  <div class="analysis-result hidden" data-analysis-result="${kind}" role="status"></div>`;
+}
+async function runAnalysis(kind, resultEl, btn) {
+  const prompt = analysisPrompt(kind);
+  const show = (html) => { resultEl.innerHTML = html; resultEl.classList.remove("hidden"); };
+  if (btn) btn.disabled = true;
+  try {
+    let text = null;
+    if (typeof window.__trackerAnalyse === "function")
+      text = await window.__trackerAnalyse(prompt, kind);
+    else if (window.Muse && typeof window.claude.complete === "function")
+      text = await window.claude.complete(prompt);
+    if (text) {
+      show(`<h3>✨ Analysis from ${analyseName()}</h3><div class="analysis-text">${esc(String(text)).replace(/\n/g, "<br>")}</div>
+        <p class="muted small-text">Rough estimates only, not medical advice.</p>`);
+      return;
+    }
+    throw new Error("native analysis unavailable");
+  } catch {
+    // Honest browser fallback: no native Muse/Claude here, so copy the prompt.
+    let copied = false;
+    try { await navigator.clipboard.writeText(prompt); copied = true; } catch { /* shown below */ }
+    show(`<h3>✨ Analyse with Muse</h3>
+      <p>Native analysis runs inside your Muse (or Claude) copy of this tracker — open it there and tap
+      <strong>Analyse with ${analyseName()}</strong> and your ${analyseName()} reads your tracker data directly, no copy-paste.
+      ${copied ? "For this browser copy, the analysis prompt has been copied — paste it into Muse or Claude." : "Copy the prompt below into Muse or Claude:"}</p>
+      <details><summary>Analysis prompt</summary><pre class="summary-preview">${esc(prompt)}</pre></details>`);
+  } finally { if (btn) btn.disabled = false; }
+}
+function bindAnalyseButtons(root) {
+  root.querySelectorAll("[data-analyse]").forEach((b) => {
+    b.onclick = () => {
+      const el = root.querySelector(`[data-analysis-result="${b.dataset.analyse}"]`)
+        || document.querySelector(`[data-analysis-result="${b.dataset.analyse}"]`);
+      if (el) { el.innerHTML = "<p>Analysing…</p>"; el.classList.remove("hidden"); runAnalysis(b.dataset.analyse, el, b); }
+    };
+  });
+  root.querySelectorAll("[data-copy-prompt]").forEach((b) => {
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(analysisPrompt(b.dataset.copyPrompt)); alert("Prompt copied — paste it into Muse or Claude."); }
+      catch { alert("Could not copy automatically."); }
+    };
+  });
 }
 
 function dayInsights(d, total, perMeal, ref) {
@@ -1170,7 +1246,7 @@ function renderDayAnalysis() {
     <h3 class="insight-head good">Went well</h3>${list(ins.well, "Tick a few items and wins will show up here.")}
     <h3 class="insight-head low">Low / missed</h3>${list(ins.low, "Nothing flagged. 🎉")}
     <h3 class="insight-head tip">Tips for tomorrow</h3>${list(ins.tips, "Log food to get practical tips.")}
-    ${copyAiButton("day", "Copy day analysis for AI")}
+    ${analyseButton("day", "day")}
   </div>
   <div class="card"><h2>Day vs reference (${refLabel()})</h2>
     ${nutrientBars(total, ref)}
@@ -1242,7 +1318,7 @@ function renderWeekAnalysis() {
       <li>${wc ? `Weight ${wc.first.entry.body.weightKg} kg → ${wc.last.entry.body.weightKg} kg (<strong>${wc.delta > 0 ? "+" : ""}${wc.delta} kg</strong>).`
                : "Log weight on at least two days to see the week's change."}</li>
     </ul>` : '<p class="muted">Patterns appear once you have logged days.</p>'}
-    ${copyAiButton("week", "Copy week analysis for AI")}
+    ${analyseButton("week", "week")}
   </div>
   <div class="card"><h2>Day by day</h2>${dayTable}</div>
   ${supplementIdeasCard(logged, ref)}
@@ -1318,7 +1394,7 @@ function renderMonthAnalysis() {
   <div class="card"><h2>Month insights</h2>
     ${insights.length ? `<ul class="insight-list">${insights.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
       : '<p class="muted">Insights appear once you have logged days this month.</p>'}
-    ${copyAiButton("month", "Copy month analysis for AI")}
+    ${analyseButton("month", "month")}
   </div>
   <div class="card"><h2>Monthly averages vs reference (${refLabel()})</h2>
     ${logged.length ? `${nutrientBars(avg, ref)}
@@ -1455,7 +1531,7 @@ function renderBodyAnalysis() {
                <button type="button" class="btn danger-btn" id="measureDelete">Delete entry</button>` : ""}
     </div>
     <p class="muted" id="measureMessage" role="status"></p>
-    ${copyAiButton("body", "Copy measurements for AI")}
+    ${analyseButton("body", "measurements")}
   </div>
   <div class="card"><h2>Trends</h2>
     <div class="trend-grid">
@@ -1546,12 +1622,7 @@ function renderDashboard() {
     : analysisTab === "body" ? renderBodyAnalysis()
     : renderDayAnalysis();
   if (analysisTab === "body") bindBodyAnalysis(root);
-  root.querySelectorAll("[data-copy-analysis]").forEach((b) => {
-    b.onclick = async () => {
-      await navigator.clipboard.writeText(analysisPrompt(b.dataset.copyAnalysis));
-      alert("Copied — paste it into any AI assistant.");
-    };
-  });
+  bindAnalyseButtons(root);
   root.querySelectorAll("[data-month-nav]").forEach((b) => {
     b.onclick = () => {
       const [y, m] = (analysisMonth || selectedDate.slice(0, 7)).split("-").map(Number);
@@ -1575,7 +1646,7 @@ function mealSummaryLine(def, meal) {
   if (meal.notes) parts.push(meal.notes);
   return parts.join(", ");
 }
-function buildSummary(key = selectedDate) {
+function buildSummary(key = selectedDate, opts = {}) {
   const d = getDay(key); const g = goals();
   const { pct, done, total, scores } = completion(d);
   const scoreOf = (id) => scores.find((s) => s.id === id)?.score ?? 0;
@@ -1585,9 +1656,6 @@ function buildSummary(key = selectedDate) {
   if (d.workout.types.includes("strength")) workoutParts.push("Strength training");
   if (d.workout.types.includes("burpees")) workoutParts.push(`Burpees: ${d.workout.burpees}`);
   if (d.workout.notes) workoutParts.push(d.workout.notes);
-  const bodyParts = [];
-  if (d.body.weightKg != null) bodyParts.push(`Weight ${d.body.weightKg} kg`);
-  if (d.body.waistCm != null) bodyParts.push(`Waist ${d.body.waistCm} cm`);
   const lines = [
     `🌟 Daily Accountability Checklist — ${prettyDate(key)}`,
     `• Wake up, hot water - ${d.hotWater}/${g.hotWaterGoal} glasses ${mark(scoreOf("hotWater"))}`,
@@ -1616,7 +1684,11 @@ function buildSummary(key = selectedDate) {
     `• Meditation ${mark(scoreOf("meditation"))}`,
     `• Yoga Nidra ${mark(scoreOf("yogaNidra"))}`,
   );
-  if (bodyParts.length) lines.push(`• ${bodyParts.join(" · ")}`);
+  // Measurements/weight go to the coach ONLY with explicit checkbox consent.
+  if (settings.includeMeasurementsInSummary === true && opts.measurements !== false) {
+    const mLine = measurementSummaryLine(key);
+    if (mLine) lines.push(mLine);
+  }
   if (d.mood) lines.push(`• Mood ${d.mood}`);
   const n = dayNutrition(d).total;
   if (n.kcal > 0) lines.push(`• Est. ${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · glycemic load ${round(n.gl, 1)}`);
@@ -1627,7 +1699,7 @@ function weeklySummary() {
   const parts = [];
   for (let i = 6; i >= 0; i--) {
     const key = addDays(selectedDate, -i);
-    if (entries.has(key)) parts.push(buildSummary(key));
+    if (entries.has(key)) parts.push(buildSummary(key, { measurements: false })); // once, in today's summary
   }
   const { streak, weekScore } = streakAndWeek();
   return `${parts.join("\n\n")}\n\nStreak: ${streak} days · Week score: ${weekScore}%`;
@@ -1673,6 +1745,19 @@ function aiPrompt() {
 }
 
 // ------------------------------------------------------------------ settings & events
+function syncMeasurementCheckbox() {
+  const on = settings.includeMeasurementsInSummary === true;
+  for (const id of ["includeMeasurements", "setIncludeMeasurements"]) {
+    const el = $(id); if (el) el.checked = on;
+  }
+}
+async function setIncludeMeasurements(on) {
+  settings.includeMeasurementsInSummary = on === true;
+  syncMeasurementCheckbox();
+  const preview = $("summaryPreview");
+  if (preview) preview.textContent = buildSummary();
+  try { await persist(); } catch { /* preference applies this session */ }
+}
 function fillSettingsForm() {
   $("setCoachWhatsapp").value = settings.coachWhatsapp;
   $("setCoachEmail").value = settings.coachEmail;
@@ -1682,6 +1767,8 @@ function fillSettingsForm() {
   $("setTargetWeight").value = settings.goals.targetWeightKg ?? "";
   $("setReference").value = settings.goals.reference;
   $("setMilestoneNotifications").checked = settings.milestoneNotifications !== false;
+  $("setIncludeMeasurements").checked = settings.includeMeasurementsInSummary === true;
+  syncMeasurementCheckbox();
   const list = $("customDishList");
   if (list) {
     list.innerHTML = "";
@@ -1706,6 +1793,7 @@ function readSettingsForm() {
     coachWhatsapp: $("setCoachWhatsapp").value.trim(),
     coachEmail: $("setCoachEmail").value.trim(),
     milestoneNotifications: $("setMilestoneNotifications").checked,
+    includeMeasurementsInSummary: $("setIncludeMeasurements").checked,
     goals: {
       stepsGoal: Math.max(0, +$("setStepsGoal").value || 5000),
       hotWaterGoal: Math.max(0, +$("setHotWaterGoal").value || 2),
@@ -1767,7 +1855,13 @@ function bindStaticEvents() {
     location.href = `mailto:${encodeURIComponent(settings.coachEmail)}?subject=${subject}&body=${body}`;
   };
   $("copySummaryBtn").onclick = async () => { await navigator.clipboard.writeText(buildSummary()); alert("Summary copied."); };
-  $("copyAiBtn").onclick = async () => { await navigator.clipboard.writeText(aiPrompt()); alert("Copied — paste it into any AI assistant."); };
+  $("includeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
+  $("setIncludeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
+  const sendAnalyse = $("analyseBtn");
+  if (sendAnalyse) {
+    sendAnalyse.textContent = `✨ Analyse day with ${analyseName()}`;
+    bindAnalyseButtons(document);
+  }
   $("csvBtn").onclick = csvExport;
   $("backupBtn").onclick = () => download("daily-accountability-backup.json",
     JSON.stringify({ version: 2, settings, entries: Object.fromEntries(entries), measurements }, null, 2), "application/json");
