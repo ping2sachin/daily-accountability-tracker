@@ -15,21 +15,24 @@ login, no API keys.
 > instructions. My data must stay private to my Claude account.
 
 If Claude cannot fetch the repo directly, the user can upload/paste the repo
-files (`index.html`, `styles.css`, `app.js`, `dishes.js`, `SPEC.md`) into the
+files (`index.html`, `styles.css`, `app.js`, `run.js`, `body.js`,
+`dishes.js`, `SPEC.md`) into the
 chat instead — the result must be the same.
 
 ## Steps for Claude
 
 1. **Read the repo:** `README.md`, `SPEC.md`, this file, and the reference
-   implementation `index.html`, `styles.css`, `app.js`, `dishes.js`. SPEC.md
+   implementation `index.html`, `styles.css`, `app.js`, `run.js`, `body.js`,
+`dishes.js`. SPEC.md
    is authoritative for behaviour; the code is the reference for layout,
    scoring, dish data and summary formats.
 2. **Build one self-contained artifact.** Either:
    - run `python3 tools/build-claude-artifact.py` in the repo and use the
      generated `dist/claude-artifact.html` (CSS, dish database and app JS
      inlined, no external local references), or
-   - inline `styles.css`, `dishes.js` (strip `export` keywords) and `app.js`
-     (strip the `dishes.js` import) into `index.html` yourself, keeping the
+   - inline `styles.css`, `dishes.js`, `run.js`, `body.js` (strip `export`
+     keywords) and `app.js` (strip its module imports) into `index.html`
+     yourself, keeping the
      code otherwise unchanged.
    Do not add CDNs, frameworks, backends or login. The reference code already
    contains the storage adapter and first-run welcome.
@@ -42,8 +45,10 @@ chat instead — the result must be the same.
 4. **Keep every feature** from SPEC.md: 9 required items with partial credit,
    mandatory air-fried veggies before lunch, optional items excluded from
    the percentage, 700+ dish database with alias-aware search and
-   add-your-own-dish, Analyse Day/Week/Month/Body tabs (Body = weekly
+   add-your-own-dish, Analyse Day/Week/Month/Body/Run tabs (Body = weekly
    weight/tape measurements with body diagram, cm/inches toggle, trends;
+   weight is manual entry in Claude/browser copies — no Apple HealthKit
+   access — labelled "manual"; Muse copies may sync it from HealthKit),
    day insights and
    per-meal table, week charts/averages/patterns, month heatmap calendar
    and most-logged foods) with glycemic-load curve,
@@ -66,9 +71,17 @@ chat instead — the result must be the same.
    notifications. (The Muse target adds proactive milestone check-ins;
    the `milestoneNotifications` setting is stored but only Muse acts on
    it.) Analyse buttons inside the artifact remain the Claude-native extra.
+   Live run tracking uses browser geolocation inside the artifact: it
+   needs location permission, works best outdoors with the screen on
+   (locking/switching may pause GPS), and heart rate is not live — Claude
+   copies have no Apple Health attach, so HR stays blank unless entered
+   via manual notes. Route stays in the user's Claude storage and never
+   goes in the buddy summary (runs only via the default-off checkbox,
+   distance/time/pace only). Verify the permission-denied state shows
+   clear guidance and manual run entry works.
 7. **Verify before publishing:** tick items and watch the percentage move;
    lunch main alone shows partial + "Air fried veggies - not had"; search
-   "oats" finds oats upma; Analyse Day/Week/Month/Body tabs render with
+   "oats" finds oats upma; Analyse Day/Week/Month/Body/Run tabs render with
    empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; **measurement consent checkbox unticked
    (default) = no measurement/weight values in the summary, ticked = latest
