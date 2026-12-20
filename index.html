@@ -71,12 +71,13 @@
 
   <section id="tab-dashboard" class="tab-page hidden">
     <h2 class="page-title">Analyse</h2>
-    <p class="muted page-sub">Food and habit analysis by day, week and month, plus weekly body measurements. Rough estimates, not medical advice.</p>
+    <p class="muted page-sub">Food and habit analysis by day, week and month, weekly body measurements, and live GPS runs. Rough estimates, not medical advice.</p>
     <div class="segmented" role="tablist" aria-label="Analysis period">
       <button type="button" role="tab" data-analysis-tab="day" class="active" aria-selected="true">Day</button>
       <button type="button" role="tab" data-analysis-tab="week" aria-selected="false">Week</button>
       <button type="button" role="tab" data-analysis-tab="month" aria-selected="false">Month</button>
       <button type="button" role="tab" data-analysis-tab="body" aria-selected="false">Body</button>
+      <button type="button" role="tab" data-analysis-tab="run" aria-selected="false">Run</button>
     </div>
     <div id="dashboardRoot"></div>
   </section>
@@ -92,6 +93,12 @@
       <span><strong>Include body measurements &amp; weight in WhatsApp/email summary</strong><br>
       <span class="muted small-text">Off by default. Your measurements are sent to your buddy
       <strong>only if you tick this box</strong> — check the preview above before sending.</span></span>
+    </label>
+    <label class="check-row consent-row">
+      <input id="includeRuns" type="checkbox">
+      <span><strong>Include runs in WhatsApp/email summary</strong><br>
+      <span class="muted small-text">Off by default. Only distance, time and pace are sent if you tick
+      this box — your route/location is <strong>never</strong> included.</span></span>
     </label>
     <button id="whatsappBtn" class="btn whatsapp big" type="button">💬 Send on WhatsApp</button>
     <div class="btn-row">
@@ -151,6 +158,12 @@
         <span><strong>Include body measurements &amp; weight in buddy summary</strong><br>
         <span class="muted small-text">Off by default. Measurements appear in the WhatsApp/email
         summary only when this is ticked (same checkbox as on the Send tab).</span></span>
+      </label>
+      <label class="check-row">
+        <input id="setIncludeRuns" type="checkbox">
+        <span><strong>Include runs in buddy summary</strong><br>
+        <span class="muted small-text">Off by default. Distance/time/pace only when ticked
+        (same checkbox as on the Send tab); route coordinates are never sent.</span></span>
       </label>
       <button id="saveSettingsBtn" class="btn primary big" type="button">Save settings</button>
       <p id="settingsMessage" class="muted" role="status"></p>
