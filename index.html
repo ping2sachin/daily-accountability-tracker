@@ -24,14 +24,14 @@
     <div class="auth-emoji" aria-hidden="true">🌟</div>
     <h2>Your day, ticked off.</h2>
     <p>Track water, meals, steps, workout and night routine in under a minute
-    a day — then send the summary to your coach on WhatsApp.</p>
+    a day — then send the summary to your buddy on WhatsApp.</p>
     <ul class="auth-points">
       <li>✓ 9 simple daily goals, partial credit counts</li>
       <li>✓ 700+ Indian and continental dishes with calories &amp; protein</li>
       <li>✓ No login, no server — your data stays in your own Claude, Muse or browser</li>
     </ul>
     <p class="muted small-text">First time here? Tick today's items, then add your
-    coach's WhatsApp number in Settings so Send works in one tap.</p>
+    buddy's WhatsApp number in Settings so Send works in one tap.</p>
   </div>
   <button id="welcomeDismiss" class="btn primary big" type="button">Start tracking →</button>
 </section>
@@ -82,7 +82,7 @@
   </section>
 
   <section id="tab-send" class="tab-page hidden">
-    <h2 class="page-title">Send to your coach</h2>
+    <h2 class="page-title">Send to your buddy</h2>
     <p class="muted page-sub">Here's today's summary. Check it, then send.</p>
     <div class="card">
       <pre id="summaryPreview" class="summary-preview"></pre>
@@ -90,7 +90,7 @@
     <label class="check-row consent-row">
       <input id="includeMeasurements" type="checkbox">
       <span><strong>Include body measurements &amp; weight in WhatsApp/email summary</strong><br>
-      <span class="muted small-text">Off by default. Your measurements are sent to your coach
+      <span class="muted small-text">Off by default. Your measurements are sent to your buddy
       <strong>only if you tick this box</strong> — check the preview above before sending.</span></span>
     </label>
     <button id="whatsappBtn" class="btn whatsapp big" type="button">💬 Send on WhatsApp</button>
@@ -116,13 +116,13 @@
   <section id="tab-settings" class="tab-page hidden">
     <h2 class="page-title">Settings</h2>
     <div class="card">
-      <h3>Coach details</h3>
+      <h3>Buddy details</h3>
       <p class="muted">Used only when you tap Send. Stored only in your own Claude, Muse or browser.</p>
-      <label>Coach WhatsApp number (with country code)
-        <input id="setCoachWhatsapp" type="tel" inputmode="tel" placeholder="e.g. 91XXXXXXXXXX">
+      <label>Buddy WhatsApp number (with country code)
+        <input id="setBuddyWhatsapp" type="tel" inputmode="tel" placeholder="e.g. 91XXXXXXXXXX">
       </label>
-      <label>Coach / summary email
-        <input id="setCoachEmail" type="email" placeholder="coach@example.com">
+      <label>Buddy / summary email
+        <input id="setBuddyEmail" type="email" placeholder="buddy@example.com">
       </label>
     </div>
     <div class="card">
@@ -148,7 +148,7 @@
       </label>
       <label class="check-row">
         <input id="setIncludeMeasurements" type="checkbox">
-        <span><strong>Include body measurements &amp; weight in coach summary</strong><br>
+        <span><strong>Include body measurements &amp; weight in buddy summary</strong><br>
         <span class="muted small-text">Off by default. Measurements appear in the WhatsApp/email
         summary only when this is ticked (same checkbox as on the Send tab).</span></span>
       </label>
