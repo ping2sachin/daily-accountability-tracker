@@ -65,7 +65,13 @@ person's copy is independent, which is exactly what keeps the data private.
   beeda…), recent-foods shortcuts and **add-your-own-dish** for anything
   missing.
 - Meal quick chips, roti/katori counters, meal times, notes, body weight and
-  measurements carried forward, mood, past-day viewing/editing.
+  weekly body measurements, mood, past-day viewing/editing.
+- **Weekly body measurements (Analyse → Body):** Sunday-morning weight +
+  tape measurements (neck, upper arm, chest, waist, hips, thigh) on a body
+  diagram — tap a tape ring or row to edit, cm/inches toggle, latest vs
+  previous change chips, waist-hip ratio, trend chart per site and history.
+  Muse can remind you on Sunday mornings; Claude/browser show an in-app
+  Sunday prompt card.
 - **Analyse — Day / Week / Month tabs:** per-meal nutrition and insights for
   the day; completion/calorie/protein/glycemic-load charts, averages,
   patterns and best/worst days for the week; a completion heatmap calendar,
