@@ -1,7 +1,9 @@
 # Daily Accountability Tracker — product spec
 
 Platform-neutral specification. The reference implementation is `index.html` +
-`styles.css` + `app.js` + `dishes.js` in this repo. A Muse space or a Claude
+`styles.css` + `app.js` + `run.js` + `body.js` + `dishes.js` in this repo
+(run tracking and body measurements are separate modules so no single JS
+file is too large to check in or paste as an artifact). A Muse space or a Claude
 artifact built from this spec must match the behaviour below; where a platform
 offers a native capability (Muse: Apple Health sync and sandbox database;
 Claude: artifact persistent storage and in-artifact AI analysis), use it
@@ -137,7 +139,7 @@ Settings, capped (200) and sanitized on load/import.
 ## Analyse (Day / Week / Month / Body tabs)
 
 The Analyse tab (bottom bar: Today / Analyse / Send / Settings) has a
-segmented **Day | Week | Month | Body** control. All figures are rough food-based
+segmented **Day | Week | Month | Body | Run** control. All figures are rough food-based
 estimates, labelled as such, never medical advice. Averages count only days
 with logged food (kcal > 0); completion averages count days with an entry.
 Unlogged days are shown as gaps, never invented. Every tab has an **Analyse with Muse** button for that period (Analyse
@@ -179,6 +181,9 @@ high ≥ 20 (scaled by reference limit ÷ 100).
   weight trend for the month.
 - **Body** (weekly measurements): see *Body measurements* below — body
   diagram with tape rings, latest vs previous, trends and history.
+- **Run** (live GPS runs): see *Live run tracking* below — start/pause/
+  resume/finish, live distance/pace/splits/GPS strength/route, history,
+  weekly distance and pace trend, manual entry.
 - **Supplement ideas (food first)** on Week and Month: needs ≥ 3 days with
   logged food in the period; lists nutrients averaging under 75% of
   reference with food tips and "discuss with your doctor" framing,
@@ -188,8 +193,8 @@ high ≥ 20 (scaled by reference limit ÷ 100).
 
 Weight and tape measurements are a **weekly Sunday-morning ritual**, not a
 daily chore. Model: a dated list `measurements` in the same storage blob,
-one entry per date, each `{ date, weightKg, neckCm, upperArmCm, chestCm,
-waistCm, hipsCm, thighCm }` — lengths always stored in **cm**, weight in
+one entry per date, each `{ date, weightKg, weightSource, neckCm, upperArmCm,
+chestCm, waistCm, hipsCm, thighCm }` — lengths always stored in **cm**, weight in
 kg; any field may be blank. Values are sanitized to plausible ranges on
 load/import; entries start **blank for every user** (no defaults baked in).
 Legacy daily `body` fields (weight/waist/hips/chest/arms/thighs) seed the
@@ -197,6 +202,16 @@ list on first load, collapsing carried-forward repeats; saving a weekly
 entry mirrors weight/waist/hips/chest/upper-arm/thigh back into that day's
 body fields so summaries and weight trends stay in sync.
 
+- **Weight source:** weight is **manual entry OR Apple HealthKit sync**.
+  Every weight carries `weightSource`: `"manual"` (typed in the app — Body
+  tab or the Today card's manual weight entry; legacy entries count as
+  manual) or `"health"` (synced from Apple HealthKit by a Muse copy).
+  The source is labelled wherever the latest weight shows (Today card,
+  Body tab, history ♥/✎, summaries). **A manual weight is never silently
+  overwritten by a sync**: a HealthKit sync for a date that already has a
+  manual weight is skipped and reported; sync may fill a blank date or
+  refresh a previous health-sourced value. Claude/browser copies have no
+  HealthKit access, so weight there is manual entry only.
 - **Entry UI (Analyse → Body):** body diagram (inline SVG silhouette with
   tape rings at neck, upper arm, chest, waist, hips, thigh) beside a
   measurement list; tapping a ring or row focuses that field ("tap a
@@ -222,6 +237,53 @@ body fields so summaries and weight trends stay in sync.
   labelled checkbox beside the summary preview (default off, persisted as
   `settings.includeMeasurementsInSummary`); when ticked the summary carries
   the latest entry on/before that date with change vs the previous entry.
+
+## Live run tracking (GPS, no subscription)
+
+Free Strava-style run tracking from inside the tracker, using the phone's
+own GPS (`navigator.geolocation.watchPosition`, high accuracy). No account,
+no subscription, no map-tile service or API key.
+
+- **Model:** a dated list `runs` in the same storage blob (blob version 3;
+  older blobs without `runs` load fine). Each run: `{ id, date, startedAt,
+  distanceM, durationSec, movingSec, splits[] (seconds per km), route[]
+  ({lat, lon, t} downsampled to ≤500 points), source: gps|manual|health,
+  hrAvgBpm, hrMaxBpm, notes }`. Sanitized on load/import to plausible
+  ranges; route capped and coordinates rounded. Saving a run also marks
+  that day's workout as running with total run km.
+- **Live screen (Analyse → Run, plus a Start-a-run card under Movement):**
+  Start / Pause / Resume / Finish & save / Discard. Live distance
+  (haversine), elapsed time, current pace (smoothed over ~30 s), average
+  pace, per-km splits (interpolated at each km boundary), GPS accuracy in
+  metres with a 0–5 bar signal-strength indicator, and the route polyline
+  drawn on a plain SVG canvas scaled to fit (no external tiles). A screen
+  wake lock is requested best-effort and re-requested when the app returns
+  to the foreground.
+- **GPS filtering:** fixes with accuracy worse than ~50 m, impossible jumps
+  (>12 m/s) and sub-2 m jitter do not add distance; rejected fixes still
+  update the accuracy display. Moving time accumulates only above
+  ~0.5 m/s. Pausing clears the last point so the pause gap never counts
+  as distance.
+- **Permission states:** unsupported geolocation, permission denied,
+  timeout and unavailable each show clear guidance (allow location in
+  Settings, move outdoors) and manual entry remains available.
+- **Manual entry fallback:** date, distance (km), time (minutes), notes;
+  pace calculated. History list with view/delete; weekly stats (distance,
+  run count, average pace, longest) and an 8-week distance trend.
+- **Honest limits (state these in UI/docs):** heart rate is **not live** —
+  a web app cannot stream Watch HR; in Muse, Apple Health workout sync
+  attaches avg/max HR (and can reconcile distance) to the finished run
+  afterwards. Background GPS is fragile: locking the screen or switching
+  apps may pause location updates, so keep the tracker open with the
+  screen on. GPS accuracy varies with surroundings.
+- **Privacy:** route coordinates stay in the user's own sandbox/browser,
+  labelled as such. They are in the JSON backup (the user's own file) but
+  **never** in the buddy summary, CSV or Analyse prompts. Run
+  distance/time/pace appear in the WhatsApp/email summary only when the
+  user ticks the separate include-runs checkbox (default off,
+  `settings.includeRunsInSummary`). CSV carries per-day run distance/time/
+  pace/avg-HR columns. Analyse prompts (Run tab; appended to Week/Month)
+  carry run stats without coordinates.
 
 ## Muse milestone notifications (Muse-native)
 
@@ -281,7 +343,8 @@ before lunch; lunch; evening snack (optional); dinner; workout (optional);
 calf raises and eye-blinking `x/target times`; supplements; steps; soaked
 nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
-no measurement values at all); mood if present; estimated kcal/protein/glycemic load if food logged; final line
+no measurement values at all); run distance/time/pace **only if the
+separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the buddy email
@@ -292,7 +355,7 @@ score (measurements, if consented, appear once in the daily summary, not
 repeated per day).
 
 **Analyse with Muse / Claude (primary, native — not copy-paste):** every
-Analyse tab (Day/Week/Month/Body) and the Send tab has an *Analyse … with
+Analyse tab (Day/Week/Month/Body/Run) and the Send tab has an *Analyse … with
 Muse* button. In a Muse-built copy it runs native analysis — an in-app AI
 action over the tracker data, or handing the period to the user's Muse in
 chat — and shows the result in the tracker/chat with no copy-paste. In the
@@ -310,21 +373,22 @@ the rough-estimate caveat.
 **CSV export** (Excel-compatible, UTF-8 BOM): one row per logged day — date,
 completion %, items done, hot water, jeera, per-meal text/kcal/protein,
 air-fried veggies, sautéed vegetables, rotis (lunch/dinner), steps, workout,
-running km, burpees, calf/eye rounds, supplements, soaked nuts, neuro mints,
+running km, burpees, run distance/time/pace/avg HR, calf/eye rounds, supplements, soaked nuts, neuro mints,
 night detox, meditation, yoga nidra, body measurements, mood, and day totals
 (kcal, protein, carbs, fat, fibre, iron, calcium, vit C, B12, B6, caffeine,
 estimated glycemic load).
 
-**JSON backup:** `{ version, settings, entries, measurements }` export/import. Import
+**JSON backup:** `{ version, settings, entries, measurements, runs }` export/import. Import
 sanitizes everything (settings first so custom dishes resolve), never trusts
-raw JSON, and merges by date. **Clear day** keeps body measurements.
+raw JSON, and merges by date. **Clear day** keeps body measurements and runs.
 **Erase all** deletes entries and settings after confirmation.
 
 ## Settings
 
 Buddy WhatsApp number, buddy/summary email, **include-measurements-in-
 summary consent checkbox (default off; same control on Send tab and in
-Settings)**, steps goal (default 5,000), hot
+Settings)**, **include-runs-in-summary consent checkbox (default off;
+distance/time/pace only, never route)**, steps goal (default 5,000), hot
 water goal (default 2 glasses), work-hour breaks target (default 10), target
 weight, nutrient reference (average Indian man/woman), custom-dish list with
 delete, data erase. All settings start blank/default for every new user and
