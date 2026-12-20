@@ -14,20 +14,12 @@
     <span class="brand-mark" aria-hidden="true">🌟</span>
     <div>
       <h1>Daily Accountability</h1>
-      <p id="authStatus" class="muted">Loading…</p>
+      <p id="storageStatus" class="muted">Loading…</p>
     </div>
   </div>
-  <button id="signOutBtn" class="btn ghost hidden" type="button">Sign out</button>
 </header>
 
-<div id="setupBanner" class="banner hidden">
-  <strong>Login isn't switched on yet.</strong> The owner still needs to connect
-  the database (see README). You can use the full tracker right now in demo
-  mode — your entries stay in this browser only.
-  <button id="demoBtn" class="btn primary" type="button">Start using the tracker →</button>
-</div>
-
-<section id="authView" class="auth-card hidden">
+<section id="welcomeCard" class="auth-card hidden">
   <div class="auth-hero">
     <div class="auth-emoji" aria-hidden="true">🌟</div>
     <h2>Your day, ticked off.</h2>
@@ -35,22 +27,13 @@
     a day — then send the summary to your coach on WhatsApp.</p>
     <ul class="auth-points">
       <li>✓ 9 simple daily goals, partial credit counts</li>
-      <li>✓ Indian dish database with calories &amp; protein</li>
-      <li>✓ Private to you — only your account can see your data</li>
+      <li>✓ 700+ Indian and continental dishes with calories &amp; protein</li>
+      <li>✓ No login, no server — your data stays in your own Claude, Muse or browser</li>
     </ul>
+    <p class="muted small-text">First time here? Tick today's items, then add your
+    coach's WhatsApp number in Settings so Send works in one tap.</p>
   </div>
-  <button id="googleBtn" class="btn google" type="button">
-    <span class="g-mark" aria-hidden="true">G</span> Continue with Google
-  </button>
-  <div class="divider"><span>or with email</span></div>
-  <form id="magicLinkForm">
-    <label for="emailInput">Email address</label>
-    <input id="emailInput" type="email" autocomplete="email" required placeholder="you@example.com">
-    <button class="btn primary big" type="submit">Email me a sign-in link</button>
-    <p class="muted small-text">No password to remember — we email you a link, tap it and you're in.</p>
-  </form>
-  <p id="authMessage" class="auth-message" role="status"></p>
-  <button id="demoBtn2" class="btn ghost demo-link" type="button">Just looking? Try the demo — no sign-in →</button>
+  <button id="welcomeDismiss" class="btn primary big" type="button">Start tracking →</button>
 </section>
 
 <main id="appView" class="hidden">
@@ -120,7 +103,7 @@
     <h2 class="page-title">Settings</h2>
     <div class="card">
       <h3>Coach details</h3>
-      <p class="muted">Used only when you tap Send. Stored in your own account.</p>
+      <p class="muted">Used only when you tap Send. Stored only in your own Claude, Muse or browser.</p>
       <label>Coach WhatsApp number (with country code)
         <input id="setCoachWhatsapp" type="tel" inputmode="tel" placeholder="e.g. 91XXXXXXXXXX">
       </label>
@@ -147,7 +130,7 @@
     </div>
     <div class="card">
       <h3>Your own dishes</h3>
-      <p class="muted">Dishes you added from search live here and are private to your account. The built-in database has 700+ dishes — search any meal to add one, or create your own if it is missing.</p>
+      <p class="muted">Dishes you added from search live here and are private to you. The built-in database has 700+ dishes — search any meal to add one, or create your own if it is missing.</p>
       <div id="customDishList"></div>
     </div>
     <div class="card danger">
@@ -160,7 +143,7 @@
   </section>
 
   <footer class="muted small-text">
-    Daily Accountability Tracker · your data is private to your account ·
+    Daily Accountability Tracker · your data never leaves your own Claude, Muse or browser ·
     nutrition figures are rough estimates only.
   </footer>
 
