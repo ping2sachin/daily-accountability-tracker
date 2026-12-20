@@ -130,35 +130,85 @@ Custom dishes are saved in the user's settings, searchable in every meal
 thereafter (marked as theirs), included in backups, listed and deletable in
 Settings, capped (200) and sanitized on load/import.
 
-## Dashboard
+## Analyse (Day / Week / Month tabs)
 
-For the selected day, with stat cards (goals %, kcal, protein, glycemic load):
+The Analyse tab (bottom bar: Today / Analyse / Send / Settings) has a
+segmented **Day | Week | Month** control. All figures are rough food-based
+estimates, labelled as such, never medical advice. Averages count only days
+with logged food (kcal > 0); completion averages count days with an entry.
+Unlogged days are shown as gaps, never invented. Every tab has a
+**Copy for AI analysis** button for that period and a graceful empty state
+when there is little or no data.
 
-- **Today vs reference** bars: calories, protein, carbs, fat, fibre, iron,
-  calcium, vitamin C, B12, B6, caffeine (inverted: over the guide is bad).
-  References — average Indian man: 2100 kcal, 60 g protein, 300 g carbs,
-  65 g fat, 30 g fibre, 19 mg iron, 1000 mg calcium, 80 mg vit C, 2.2 mcg
-  B12, 1.9 mg B6, 400 mg caffeine, GL guide ~100/day. Average Indian woman:
-  1700 kcal, 55 g protein, 240 g carbs, 55 g fat, 25 g fibre, 29 mg iron,
-  1000 mg calcium, 65 mg vit C, 2.2 mcg B12, 1.9 mg B6, 400 mg caffeine,
-  GL guide ~80/day. Macro split (carbs/protein/fat % of kcal) shown.
-- **Estimated sugar/insulin curve:** 06:00–24:00, each meal adds a rise
-  peaking ~50 minutes after its time, height from meal glycemic load,
-  overlapping meals stack; low/medium/high bands scaled by the reference.
-  Labelled as a food-based estimate, not measured insulin/blood sugar.
-- **Daily glycemic load, last 7 days:** bars vs the reference limit line.
-- **Macros per meal** and **micros per meal** tables with day totals.
-- **Weekly average** over the 7 days ending on the selected day, counting
-  only days with logged food, plus a day-by-day table; note that unlogged
-  meals count as not eaten.
-- **Supplement ideas (food first):** needs ≥ 3 logged days; lists nutrients
-  averaging under 75% of reference with food tips and "discuss with your
-  doctor" framing, iron-testing caution, vitamin D/omega-3 note. No doses.
-- **Weight trend** with target-weight line; **last 7 days** list with
-  items done, percentage and weight.
+References — average Indian man: 2100 kcal, 60 g protein, 300 g carbs,
+65 g fat, 30 g fibre, 19 mg iron, 1000 mg calcium, 80 mg vit C, 2.2 mcg
+B12, 1.9 mg B6, 400 mg caffeine, GL guide ~100/day. Average Indian woman:
+1700 kcal, 55 g protein, 240 g carbs, 55 g fat, 25 g fibre, 29 mg iron,
+1000 mg calcium, 65 mg vit C, 2.2 mcg B12, 1.9 mg B6, 400 mg caffeine,
+GL guide ~80/day. Per-meal glycemic-load rating: low < 10, medium < 20,
+high ≥ 20 (scaled by reference limit ÷ 100).
 
-Per-meal glycemic-load rating: low < 10, medium < 20, high ≥ 20 (scaled by
-reference limit ÷ 100).
+- **Day** (selected day): stat cards (goals %, kcal, protein, glycemic
+  load); deterministic insights — went well / low or missed / tips for
+  tomorrow (air-fried veggies gate, protein/fibre vs reference, high-GL
+  meals, steps, missed required items); day-vs-reference bars (calories,
+  protein, carbs, fat, fibre, iron, calcium, vitamin C, B12, B6, caffeine
+  inverted) with macro split; per-meal table (kcal, protein, carbs, fat,
+  fibre, GL) and micros-per-meal table, both with day totals; estimated
+  sugar/insulin curve 06:00–24:00, each meal peaking ~50 minutes after its
+  time, height from meal glycemic load, labelled a food-based estimate.
+- **Week** (7 days ending on the selected day): week score and streak,
+  average kcal/protein; bar charts by day for completion % (80% streak
+  line), calories, protein and glycemic load vs reference limits; weekly
+  average bars vs reference; patterns — best/lowest day, air-fried veggies
+  missed count, average steps and steps-goal days, weight change over the
+  week; day-by-day table; supplement ideas (below); weight trend.
+- **Month** (calendar month, prev/next navigation, never future months):
+  completion heatmap calendar (green ≥ 80%, amber 40–79%, red < 40%,
+  dashed outline = not logged; tapping a day opens it in the Day tab);
+  average completion, longest ≥80% streak in the month, average kcal,
+  weight change; insights (days logged, air-fried adherence %, steps total
+  and goal days, average protein vs reference, days over the GL guide,
+  weight change); monthly average bars vs reference with period totals;
+  most-logged foods (dish servings + quick chips, top 8); supplement ideas;
+  weight trend for the month.
+- **Supplement ideas (food first)** on Week and Month: needs ≥ 3 days with
+  logged food in the period; lists nutrients averaging under 75% of
+  reference with food tips and "discuss with your doctor" framing,
+  iron-testing caution, vitamin D/omega-3 note. No doses.
+
+## Muse milestone notifications (Muse-native)
+
+Inside Muse, the assistant can proactively nudge the user — this is a
+native-integration feature of the Muse target, driven by the tracker data
+in the user's own sandbox and the `milestoneNotifications` setting
+(default on, toggle in Settings). During Muse onboarding, Muse offers and,
+with the user's agreement on timing, sets up scheduled check-ins that read
+the tracker first and **only notify when relevant**:
+
+- **Morning start:** gentle prompt to begin the day (hot water, jeera) if
+  nothing is ticked yet.
+- **Pre-lunch:** reminder for the mandatory air-fried veggies before lunch,
+  only if not already ticked.
+- **Evening steps check:** if steps are below goal, say how many remain.
+- **Night wrap-up:** list required items still incomplete (detox,
+  meditation, Yoga Nidra, dinner) and prompt to send the coach summary.
+- **Weekly analysis ready:** once a week, summarise the Week tab (score,
+  averages, patterns) in chat.
+- **Monthly analysis ready:** at month end, summarise the Month tab
+  (heatmap consistency, weight change, most-logged foods).
+
+Milestones are celebrated when they happen: streaks of 3/7/14/30 days,
+first 100% day, a full week/month of logging, steps-goal streaks, and
+weight milestones toward the user's target. Rules: respect the setting
+(off = no nudges), respect quiet hours / user-chosen times, never nag
+about items already done, keep messages short and kind, never present
+estimates as medical advice, and never send tracker data anywhere except
+back to the user (coach summaries remain user-initiated).
+
+Claude artifacts cannot proactively notify: on the Claude/browser targets
+milestones and analysis appear **in-app only** (Analyse tabs, streak
+display). The setting is stored but only Muse acts on it.
 
 ## Summaries and exports
 
