@@ -56,6 +56,13 @@ chat instead — the result must be the same.
    user ticks the consent checkbox** by the preview, default off),
    CSV/JSON export-import, settings starting
    blank/default. No personal data, phone numbers or links baked in.
+   **Meal photo snap is Muse-exclusive:** every meal card keeps the
+   "📷 Snap meal · Muse exclusive" button from the reference code, but in
+   the Claude artifact (and plain browser) it is an **explanatory
+   placeholder only** — tapping it explains that snap/upload-and-auto-log
+   lives in the user's Muse copy and that here the meal is logged with
+   search or quick chips. Do **not** implement camera capture, photo upload
+   or image analysis in the Claude artifact, and do not promise it.
 5. **Analyse with Claude (primary, Claude-native):** the Analyse buttons
    read "Analyse … with Claude" and call Claude from inside the artifact
    (e.g. `window.claude.complete` where available), sending only the period
@@ -81,7 +88,9 @@ chat instead — the result must be the same.
    clear guidance and manual run entry works.
 7. **Verify before publishing:** tick items and watch the percentage move;
    lunch main alone shows partial + "Air fried veggies - not had"; search
-   "oats" finds oats upma; Analyse Day/Week/Month/Body/Run tabs render with
+   "oats" finds oats upma; every meal card's 📷 Snap meal button shows the
+   Muse-exclusive explanation (no camera/upload/photo AI in this copy);
+   Analyse Day/Week/Month/Body/Run tabs render with
    empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; **measurement consent checkbox unticked
    (default) = no measurement/weight values in the summary, ticked = latest
