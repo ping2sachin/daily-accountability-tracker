@@ -85,7 +85,7 @@ chat instead — the result must be the same.
   per-user storage) — but **never invite anyone as Editor or Owner**. Only
   the owner edits and republishes the app.
 - Tell users: sign in with their own (free) Claude account, open the link,
-  Add to Home Screen on iPhone, enter their coach's WhatsApp number once in
+  Add to Home Screen on iPhone, enter their buddy's WhatsApp number once in
   Settings, tick the day, tap Send each evening. Their data is theirs alone;
   the owner cannot see it.
 - **Hand-over must include Home Screen setup:** open the artifact link in
