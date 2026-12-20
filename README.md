@@ -3,11 +3,11 @@
 A daily health and nutrition accountability tracker: tick off water, meals,
 steps, workout and night routine in under a minute a day, see a
 macro/micro-nutrient dashboard with an estimated glycemic-load curve, and send
-the day's summary to your coach on WhatsApp.
+the day's summary to your buddy on WhatsApp.
 
 **There is no backend, no database service and no login of our own.** The app
 runs natively inside the AI assistant you already use — **Claude** or
-**Muse** — and your entries, measurements, coach details and custom dishes
+**Muse** — and your entries, measurements, buddy details and custom dishes
 stay in *your own* Claude account, Muse sandbox, or browser. Nobody else,
 including the person who shared this repo with you, can see them.
 
@@ -26,7 +26,7 @@ This GitHub repository is the single source of truth for the app. To use it:
      Claude.
 3. Your assistant builds **your own private copy** inside your Claude/Muse
    from this code and [SPEC.md](SPEC.md). From then on it is yours: your
-   data, your settings, your coach's number — none of it is baked into the
+   data, your settings, your buddy's number — none of it is baked into the
    code and none of it leaves your sandbox.
 
 There is no shared server and no shared instance where everyone logs in. Each
@@ -44,7 +44,7 @@ person's copy is independent, which is exactly what keeps the data private.
 - Opened as a plain web page, the same code falls back to browser
   `localStorage` on that device.
 - The only time data leaves is when *you* tap Send (WhatsApp/email summary to
-  your coach) or download an export.
+  your buddy) or download an export.
 
 ## Features
 
@@ -85,10 +85,10 @@ person's copy is independent, which is exactly what keeps the data private.
   steps check, night wrap-up, weekly/monthly analysis — only when relevant,
   and celebrate streaks and milestones. Toggle in Settings. Claude/browser
   copies show milestones in-app only (artifacts can't proactively notify).
-- **Send & export:** WhatsApp summary to your coach, email summary (daily and
+- **Send & export:** WhatsApp summary to your buddy, email summary (daily and
   weekly), copy summary, Analyse with Muse, CSV (Excel) export, JSON
   backup export/import, clear day, erase all data. **Body measurements and
-  weight are included in the coach summary only if you tick the checkbox**
+  weight are included in the buddy summary only if you tick the checkbox**
   next to the preview — off by default, your call every time.
 
 Nutrition figures are rough estimates for a typical serving — tracking aids,
