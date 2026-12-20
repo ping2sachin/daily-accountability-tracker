@@ -75,7 +75,10 @@ person's copy is independent, which is exactly what keeps the data private.
   that annotated picture on its own — only when you tap it, never
   automatically and never as part of the daily accountability summary.
   Photos stay only in your own Muse sandbox, are deletable anytime, and
-  **auto-delete after 7 days** (your logged dishes stay). In the
+  **auto-delete after 7 days** (your logged dishes stay). Prefer them gone
+  sooner? Turn on **"Auto-clear meal photos at end of day"** in Settings
+  (off by default) and previous days' photos clear automatically, or tap
+  **"Clear today's photos"** anytime. In the
   Claude/browser copy the button explains the feature; logging there is
   search + quick chips as usual.
 - **Weekly body measurements (Analyse → Body):** Sunday-morning weight +
