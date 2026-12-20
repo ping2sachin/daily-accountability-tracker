@@ -300,9 +300,14 @@ async function init() {
   bindStaticEvents();
   if (!isConfigured || demoRequested) {
     $("setupBanner").classList.toggle("hidden", isConfigured);
-    $("authStatus").textContent = "Not configured — local demo available";
+    $("authStatus").textContent = isConfigured ? "Signed out" : "Demo available — login not switched on yet";
     if (demoRequested) return enterDemo();
-    $("authView").classList.add("hidden");
+    $("authView").classList.remove("hidden");
+    if (!isConfigured) {
+      for (const id of ["googleBtn", "emailInput"]) $(id).disabled = true;
+      document.querySelector("#magicLinkForm button[type=submit]").disabled = true;
+      $("authMessage").textContent = "Login will work once the owner connects the database. Use the demo above meanwhile.";
+    }
     return;
   }
   supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -341,6 +346,8 @@ function renderAll() {
   $("pastDayTag").classList.toggle("hidden", !isPast);
   $("todayBtn").classList.toggle("hidden", !isPast);
   renderWeekStrip(); renderProgress(); renderChecklist(); renderDashboard();
+  const preview = $("summaryPreview");
+  if (preview) preview.textContent = buildSummary();
 }
 function renderWeekStrip() {
   const strip = $("weekStrip"); strip.innerHTML = "";
@@ -360,42 +367,66 @@ function renderWeekStrip() {
 }
 function renderProgress() {
   const { pct, done, total } = completion(day());
-  $("progressText").textContent = `${done}/${total} required items · ${prettyDate(selectedDate)}`;
+  $("dayTitle").textContent = selectedDate === todayKey() ? "Today" : prettyDate(selectedDate);
+  $("progressText").textContent =
+    `${done} of ${total} goals done${selectedDate === todayKey() ? "" : ` · ${prettyDate(selectedDate)}`}`;
   $("progressPct").textContent = `${pct}%`;
-  $("progressBar").style.width = `${pct}%`;
+  const ring = $("progressRing");
+  if (ring) {
+    const circumference = 2 * Math.PI * 52;
+    ring.style.strokeDasharray = circumference;
+    ring.style.strokeDashoffset = circumference * (1 - pct / 100);
+    ring.style.stroke = pct >= 80 ? "var(--green)" : pct > 0 ? "var(--amber)" : "#c3cec4";
+  }
   const { streak, weekScore } = streakAndWeek();
-  $("streakText").textContent =
-    `🔥 ${streak}-day streak (80%+) · week score ${weekScore}% · optional items don't affect the percentage`;
+  $("streakText").textContent = streak > 0
+    ? `🔥 ${streak}-day streak · week ${weekScore}%`
+    : `Week score ${weekScore}% — hit 80% to start a streak`;
 }
 
 function tickButton(state, onClick, label) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "tick" + (state === 1 ? " done" : state > 0 ? " partial" : "");
-  b.textContent = state >= 1 ? "✓" : state > 0 ? "!" : "";
+  b.textContent = state >= 1 ? "✓" : state > 0 ? "◐" : "";
   b.setAttribute("aria-label", label); b.onclick = onClick;
   return b;
 }
-function counterEl(value, step, onChange, format = (v) => v) {
-  const wrap = document.createElement("span"); wrap.className = "counter";
+function counterEl(value, step, onChange, format = (v) => v, small = false) {
+  const wrap = document.createElement("span"); wrap.className = "counter" + (small ? " small" : "");
   const minus = document.createElement("button"); minus.type = "button"; minus.textContent = "−";
   const val = document.createElement("span"); val.className = "value"; val.textContent = format(value);
   const plus = document.createElement("button"); plus.type = "button"; plus.textContent = "+";
+  minus.setAttribute("aria-label", "Decrease"); plus.setAttribute("aria-label", "Increase");
   minus.onclick = () => onChange(Math.max(0, round(value - step, 2)));
   plus.onclick = () => onChange(round(value + step, 2));
   wrap.append(minus, val, plus);
   return wrap;
 }
-function itemCard(title, optional, tickState, onTick, bodyBuilder) {
-  const card = document.createElement("div"); card.className = "card item";
+function itemCard(title, optional, tickState, onTick, bodyBuilder, subtitle = "") {
+  const card = document.createElement("div");
+  card.className = "card item" + (tickState >= 1 ? " is-done" : tickState > 0 ? " is-partial" : "")
+    + (optional ? " is-optional" : "");
   card.appendChild(tickButton(tickState, onTick, title));
   const body = document.createElement("div"); body.className = "item-body";
-  body.innerHTML = `<div class="item-title">${esc(title)}${optional ? ' <span class="optional">(optional)</span>' : ""}</div>`;
+  body.innerHTML = `<div class="item-title">${esc(title)}${optional ? ' <span class="optional">· optional</span>' : ""}</div>`
+    + (subtitle ? `<div class="item-sub">${esc(subtitle)}</div>` : "");
   bodyBuilder(body);
   card.appendChild(body);
   return card;
 }
 function noteEl(text) { const p = document.createElement("div"); p.className = "item-note"; p.textContent = text; return p; }
-function sectionTitle(text) { const h = document.createElement("h3"); h.className = "section-title"; h.textContent = text; return h; }
+function sectionTitle(text, when = "") {
+  const h = document.createElement("div"); h.className = "section-head";
+  h.innerHTML = `<h3>${esc(text)}</h3>${when ? `<span class="when">${esc(when)}</span>` : ""}`;
+  return h;
+}
+function optionalGroup(label, cards) {
+  const details = document.createElement("details"); details.className = "optional-group";
+  const summary = document.createElement("summary"); summary.textContent = label;
+  details.appendChild(summary);
+  for (const card of cards) details.appendChild(card);
+  return details;
+}
 
 function recentFoods(mealId) {
   const seen = []; const inMeal = new Set(day().meals[mealId].dishes.map((d) => d.name));
@@ -418,55 +449,10 @@ function mealCard(def) {
     ? (meal.sauteedVeg ? 0.5 : 0) + ((meal.chips.some((c) => c !== "Protein shake") || meal.dishes.length || meal.rotis > 0) ? 0.5 : 0)
     : mealHasFood(meal) ? 1 : 0;
   return itemCard(def.label, def.optional, score, () => {}, (body) => {
-    if (def.id === "lunch") {
-      const chips = document.createElement("div"); chips.className = "chips";
-      const veg = document.createElement("button"); veg.type = "button";
-      veg.className = "chip" + (meal.sauteedVeg ? " on" : "");
-      veg.textContent = "Sautéed vegetables (mandatory)";
-      veg.onclick = () => { meal.sauteedVeg = !meal.sauteedVeg; changed(); };
-      chips.appendChild(veg); body.appendChild(chips);
-      if (!meal.sauteedVeg) body.appendChild(noteEl("⚠️ Sautéed vegetables not had yet"));
-    }
-    const chips = document.createElement("div"); chips.className = "chips";
-    for (const chip of def.chips) {
-      const b = document.createElement("button"); b.type = "button";
-      b.className = "chip" + (meal.chips.includes(chip) ? " on" : "");
-      b.textContent = chip;
-      b.onclick = () => {
-        meal.chips = meal.chips.includes(chip) ? meal.chips.filter((c) => c !== chip) : [...meal.chips, chip];
-        changed();
-      };
-      chips.appendChild(b);
-    }
-    body.appendChild(chips);
-
-    const recent = recentFoods(def.id);
-    if (recent.length) {
-      const row = document.createElement("div"); row.className = "chips";
-      row.innerHTML = '<span class="muted small-text">Recent:</span>';
-      for (const name of recent) {
-        const b = document.createElement("button"); b.type = "button"; b.className = "chip recent";
-        b.textContent = name;
-        b.onclick = () => { meal.dishes.push({ name, servings: 1 }); changed(); };
-        row.appendChild(b);
-      }
-      body.appendChild(row);
-    }
-
-    for (const dish of meal.dishes) {
-      const row = document.createElement("div"); row.className = "dish-row";
-      const info = DISH_BY_NAME.get(dish.name.toLowerCase());
-      row.innerHTML = `<span class="name">${esc(dish.name)} <span class="muted small-text">${esc(info?.serving || "")} · ~${Math.round((info?.kcal || 0) * dish.servings)} kcal</span></span>`;
-      row.appendChild(counterEl(dish.servings, 0.5, (v) => {
-        if (v < 0.5) meal.dishes = meal.dishes.filter((x) => x !== dish);
-        else dish.servings = v;
-        changed();
-      }, (v) => `${v}×`));
-      body.appendChild(row);
-    }
-
+    // 1) Dish search first — the fastest way to log what you ate.
     const search = document.createElement("input");
-    search.type = "search"; search.placeholder = `Add a dish (${DISHES.length} in database)…`;
+    search.type = "search"; search.className = "dish-search";
+    search.placeholder = `🔍 Search dishes to add…`;
     search.setAttribute("aria-label", `Add a dish to ${def.label}`);
     const results = document.createElement("div");
     search.oninput = () => {
@@ -476,11 +462,14 @@ function mealCard(def) {
         x.name.toLowerCase().includes(q) ||
         (q === "south" && /idli|dosa|pongal|bath|kuzhambu|poriyal|avial|kootu|appam|puttu|vada|uttapam|paddu|uppittu|rasam|sambar/.test(x.name.toLowerCase()))
       ).slice(0, 8);
-      if (!matches.length) return;
+      if (!matches.length) {
+        results.innerHTML = '<p class="muted small-text">No match — try a shorter word, or add it in Notes below.</p>';
+        return;
+      }
       results.className = "search-results";
       for (const match of matches) {
         const b = document.createElement("button"); b.type = "button";
-        b.innerHTML = `<span>${esc(match.name)} <span class="muted">${esc(match.serving)}</span></span><span class="muted">~${match.kcal} kcal · ${match.protein}g protein</span>`;
+        b.innerHTML = `<span><strong>${esc(match.name)}</strong> <span class="muted">${esc(match.serving)}</span></span><span class="muted">~${match.kcal} kcal · ${match.protein}g protein</span>`;
         b.onclick = () => {
           const existing = meal.dishes.find((x) => x.name === match.name);
           if (existing) existing.servings = round(existing.servings + 0.5, 2);
@@ -492,6 +481,70 @@ function mealCard(def) {
     };
     body.append(search, results);
 
+    // 2) What you have logged so far.
+    for (const dish of meal.dishes) {
+      const row = document.createElement("div"); row.className = "dish-row";
+      const info = DISH_BY_NAME.get(dish.name.toLowerCase());
+      row.innerHTML = `<span class="name">${esc(dish.name)} <span class="muted small-text">${esc(info?.serving || "")} · ~${Math.round((info?.kcal || 0) * dish.servings)} kcal</span></span>`;
+      row.appendChild(counterEl(dish.servings, 0.5, (v) => {
+        if (v < 0.5) meal.dishes = meal.dishes.filter((x) => x !== dish);
+        else dish.servings = v;
+        changed();
+      }, (v) => `${v}×`, true));
+      body.appendChild(row);
+    }
+
+    // 3) One-tap quick options.
+    const chipLabel = document.createElement("div"); chipLabel.className = "chip-label";
+    chipLabel.textContent = "Quick add — tap what you had";
+    body.appendChild(chipLabel);
+    const chips = document.createElement("div"); chips.className = "chips";
+    if (def.id === "lunch") {
+      const veg = document.createElement("button"); veg.type = "button";
+      veg.className = "chip must" + (meal.sauteedVeg ? " on" : "");
+      veg.textContent = "Sautéed vegetables (must-have)";
+      veg.onclick = () => { meal.sauteedVeg = !meal.sauteedVeg; changed(); };
+      chips.appendChild(veg);
+    }
+    for (const chip of def.chips) {
+      const b = document.createElement("button"); b.type = "button";
+      b.className = "chip" + (meal.chips.includes(chip) ? " on" : "");
+      b.textContent = chip;
+      b.onclick = () => {
+        meal.chips = meal.chips.includes(chip) ? meal.chips.filter((c) => c !== chip) : [...meal.chips, chip];
+        changed();
+      };
+      chips.appendChild(b);
+    }
+    body.appendChild(chips);
+    if (def.id === "lunch" && !meal.sauteedVeg)
+      body.appendChild(noteEl("⚠️ Sautéed vegetables not had yet — lunch is half done"));
+
+    const recent = recentFoods(def.id);
+    if (recent.length) {
+      const row = document.createElement("div"); row.className = "chips";
+      row.innerHTML = '<span class="muted small-text" style="align-self:center">Recent:</span>';
+      for (const name of recent) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip recent";
+        b.textContent = name;
+        b.onclick = () => { meal.dishes.push({ name, servings: 1 }); changed(); };
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+    }
+
+    const n = mealNutrition(meal, def.id);
+    if (n.kcal > 0) {
+      const note = noteEl(`~${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · sugar impact: ${glRating(n.gl)} (GL ${round(n.gl, 1)})`);
+      note.classList.add("good"); body.appendChild(note);
+    }
+
+    // 4) Less-used details tucked away.
+    const more = document.createElement("details"); more.className = "more";
+    const moreSummary = document.createElement("summary");
+    moreSummary.textContent = (def.id === "lunch" || def.id === "dinner")
+      ? "Time, rotis & notes" : "Time & notes";
+    more.appendChild(moreSummary);
     const meta = document.createElement("div"); meta.className = "meal-meta";
     const timeLabel = document.createElement("label"); timeLabel.textContent = "Approx time";
     const time = document.createElement("input"); time.type = "time"; time.value = meal.time;
@@ -504,127 +557,144 @@ function mealCard(def) {
       katoriLabel.append("Chutney / sabzi (katoris) ", counterEl(meal.katoris, 0.5, (v) => { meal.katoris = v; changed(); }));
       meta.append(rotiLabel, katoriLabel);
     }
-    body.appendChild(meta);
-
-    const n = mealNutrition(meal, def.id);
-    if (n.kcal > 0) body.appendChild(noteEl(
-      `~${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · est. sugar/insulin impact: ${glRating(n.gl)} (GL ${round(n.gl, 1)})`));
-
+    more.appendChild(meta);
     const notes = document.createElement("input");
     notes.type = "text"; notes.placeholder = "Notes (anything else you ate)"; notes.value = meal.notes;
     notes.onchange = () => { meal.notes = notes.value.slice(0, 500); changed(); };
-    body.appendChild(notes);
-  });
+    more.appendChild(notes);
+    body.appendChild(more);
+  }, `around ${def.defaultTime}`);
 }
 
 function renderChecklist() {
   const root = $("checklistRoot"); root.innerHTML = "";
   const d = day(); const g = goals();
+  const meal = (id) => mealCard(MEALS.find((m) => m.id === id));
+  const toggle = (key) => () => { d[key] = !d[key]; changed(); };
+  const counterCard = (label, key, target, unit) => itemCard(label, true,
+    clamp01(d[key] / (target || 10)), () => {},
+    (body) => {
+      body.appendChild(counterEl(d[key], 1, (v) => { d[key] = v; changed(); },
+        (v) => `${v}/${target}`));
+      if (d[key] > 0 && d[key] < target)
+        body.appendChild(noteEl(`⚠️ Only ${d[key]} ${unit} so far. Target is ${target}.`));
+    });
 
-  root.appendChild(sectionTitle("Morning"));
-  root.appendChild(itemCard(`Hot water (target ${g.hotWaterGoal} glasses)`, false,
-    clamp01(d.hotWater / (g.hotWaterGoal || 2)), () => {},
+  // ---- Morning: wake-up routine + breakfast
+  root.appendChild(sectionTitle("☀️ Morning", "wake up → breakfast"));
+  root.appendChild(itemCard("Hot water", false,
+    clamp01(d.hotWater / (g.hotWaterGoal || 2)),
+    () => { d.hotWater = d.hotWater >= g.hotWaterGoal ? 0 : g.hotWaterGoal; changed(); },
     (body) => {
       body.appendChild(counterEl(d.hotWater, 1, (v) => { d.hotWater = v; changed(); },
-        (v) => `${v}/${g.hotWaterGoal}`));
+        (v) => `${v} / ${g.hotWaterGoal} glasses`));
       if (d.hotWater > 0 && d.hotWater < g.hotWaterGoal)
         body.appendChild(noteEl(`⚠️ Only ${d.hotWater} so far. Target is ${g.hotWaterGoal}.`));
-    }));
-  root.appendChild(itemCard("Jeera water (detox water)", false, d.jeeraWater ? 1 : 0,
-    () => { d.jeeraWater = !d.jeeraWater; changed(); }, () => {}));
+    }, `${g.hotWaterGoal} glasses after waking up`));
+  root.appendChild(itemCard("Jeera water", false, d.jeeraWater ? 1 : 0, toggle("jeeraWater"),
+    () => {}, "detox water after freshening up"));
+  root.appendChild(meal("breakfast"));
 
-  root.appendChild(sectionTitle("Meals"));
-  for (const def of MEALS) root.appendChild(mealCard(def));
+  // ---- Meals: lunch & dinner, snacks tucked as optional
+  root.appendChild(sectionTitle("🍽️ Meals", "lunch & dinner"));
+  root.appendChild(meal("lunch"));
+  root.appendChild(optionalGroup("Snacks (optional) — midday & evening",
+    [meal("middaySnack"), meal("eveningSnack")]));
+  root.appendChild(meal("dinner"));
 
-  root.appendChild(sectionTitle("Movement"));
-  root.appendChild(itemCard(`Steps (goal ${g.stepsGoal.toLocaleString()})`, false,
+  // ---- Movement: steps first, then optional workout & breaks
+  root.appendChild(sectionTitle("🚶 Movement", "steps & exercise"));
+  root.appendChild(itemCard("Steps", false,
     clamp01(d.steps / (g.stepsGoal || 5000)), () => {},
     (body) => {
       const input = document.createElement("input");
       input.type = "number"; input.min = "0"; input.step = "100"; input.value = d.steps || "";
-      input.placeholder = "Steps today";
+      input.placeholder = "Type today's steps";
+      input.setAttribute("aria-label", "Steps today");
       input.onchange = () => { d.steps = Math.max(0, +input.value || 0); changed(); };
       body.appendChild(input);
-      if (d.steps > 0 && d.steps < g.stepsGoal)
-        body.appendChild(noteEl(`⚠️ ${d.steps.toLocaleString()} steps so far`));
-    }));
-  root.appendChild(itemCard("Workout", true, d.workout.types.length ? 1 : 0, () => {}, (body) => {
-    const chips = document.createElement("div"); chips.className = "chips";
-    for (const [id, label] of [["running", "Running"], ["functional", "Functional training"],
-                               ["strength", "Strength training"], ["burpees", "Burpees"]]) {
-      const b = document.createElement("button"); b.type = "button";
-      b.className = "chip" + (d.workout.types.includes(id) ? " on" : ""); b.textContent = label;
-      b.onclick = () => {
-        d.workout.types = d.workout.types.includes(id)
-          ? d.workout.types.filter((t) => t !== id) : [...d.workout.types, id];
-        changed();
-      };
-      chips.appendChild(b);
-    }
-    body.appendChild(chips);
-    if (d.workout.types.includes("running")) {
-      const row = document.createElement("div"); row.className = "chips";
-      for (const km of [1, 2, 3]) {
-        const b = document.createElement("button"); b.type = "button";
-        b.className = "chip" + (d.workout.runKm === km ? " on" : ""); b.textContent = `${km}K run`;
-        b.onclick = () => { d.workout.runKm = km; changed(); };
-        row.appendChild(b);
+      const quick = document.createElement("div"); quick.className = "chips";
+      for (const add of [500, 1000, 2000]) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+        b.textContent = `+${add.toLocaleString()}`;
+        b.onclick = () => { d.steps += add; changed(); };
+        quick.appendChild(b);
       }
-      const other = document.createElement("input");
-      other.type = "number"; other.min = "0"; other.step = "0.1"; other.placeholder = "Other distance (km)";
-      other.value = d.workout.runKm != null && ![1, 2, 3].includes(d.workout.runKm) ? d.workout.runKm : "";
-      other.onchange = () => { d.workout.runKm = other.value === "" ? null : Math.max(0, +other.value || 0); changed(); };
-      body.append(row, other);
-    }
-    if (d.workout.types.includes("burpees")) {
-      const label = document.createElement("label"); label.textContent = "Burpees count";
-      label.appendChild(counterEl(d.workout.burpees, 5, (v) => { d.workout.burpees = v; changed(); }));
-      const exact = document.createElement("input");
-      exact.type = "number"; exact.min = "0"; exact.placeholder = "Or type the count";
-      exact.onchange = () => { d.workout.burpees = Math.max(0, +exact.value || 0); changed(); };
-      body.append(label, exact);
-    }
-    const notes = document.createElement("input");
-    notes.type = "text"; notes.placeholder = "Workout notes (e.g. skipped — not feeling good)";
-    notes.value = d.workout.notes;
-    notes.onchange = () => { d.workout.notes = notes.value.slice(0, 500); changed(); };
-    body.appendChild(notes);
-  }));
+      body.appendChild(quick);
+      if (d.steps > 0 && d.steps < g.stepsGoal)
+        body.appendChild(noteEl(`⚠️ ${d.steps.toLocaleString()} steps — ${(g.stepsGoal - d.steps).toLocaleString()} to go`));
+      else if (d.steps >= g.stepsGoal) {
+        const note = noteEl(`🎉 Goal reached: ${d.steps.toLocaleString()} steps`);
+        note.classList.add("good"); body.appendChild(note);
+      }
+    }, `goal ${g.stepsGoal.toLocaleString()} steps`));
+  root.appendChild(optionalGroup("Workout & work-hour breaks (optional)", [
+    itemCard("Workout", true, d.workout.types.length ? 1 : 0, () => {}, (body) => {
+      const chips = document.createElement("div"); chips.className = "chips";
+      for (const [id, label] of [["running", "🏃 Running"], ["functional", "Functional training"],
+                                 ["strength", "🏋️ Strength training"], ["burpees", "Burpees"]]) {
+        const b = document.createElement("button"); b.type = "button";
+        b.className = "chip" + (d.workout.types.includes(id) ? " on" : ""); b.textContent = label;
+        b.onclick = () => {
+          d.workout.types = d.workout.types.includes(id)
+            ? d.workout.types.filter((t) => t !== id) : [...d.workout.types, id];
+          changed();
+        };
+        chips.appendChild(b);
+      }
+      body.appendChild(chips);
+      if (d.workout.types.includes("running")) {
+        const row = document.createElement("div"); row.className = "chips";
+        for (const km of [1, 2, 3]) {
+          const b = document.createElement("button"); b.type = "button";
+          b.className = "chip" + (d.workout.runKm === km ? " on" : ""); b.textContent = `${km}K run`;
+          b.onclick = () => { d.workout.runKm = km; changed(); };
+          row.appendChild(b);
+        }
+        const other = document.createElement("input");
+        other.type = "number"; other.min = "0"; other.step = "0.1"; other.placeholder = "Other distance (km)";
+        other.value = d.workout.runKm != null && ![1, 2, 3].includes(d.workout.runKm) ? d.workout.runKm : "";
+        other.onchange = () => { d.workout.runKm = other.value === "" ? null : Math.max(0, +other.value || 0); changed(); };
+        body.append(row, other);
+      }
+      if (d.workout.types.includes("burpees")) {
+        const label = document.createElement("label"); label.textContent = "Burpees count";
+        label.appendChild(counterEl(d.workout.burpees, 5, (v) => { d.workout.burpees = v; changed(); }));
+        const exact = document.createElement("input");
+        exact.type = "number"; exact.min = "0"; exact.placeholder = "Or type the count";
+        exact.onchange = () => { d.workout.burpees = Math.max(0, +exact.value || 0); changed(); };
+        body.append(label, exact);
+      }
+      const notes = document.createElement("input");
+      notes.type = "text"; notes.placeholder = "Workout notes (e.g. skipped — not feeling good)";
+      notes.value = d.workout.notes;
+      notes.onchange = () => { d.workout.notes = notes.value.slice(0, 500); changed(); };
+      body.appendChild(notes);
+    }),
+    counterCard("Calf raises", "calfRaises", g.breaksGoal, "rounds"),
+    counterCard("Eye blinking breaks", "eyeBlinking", g.breaksGoal, "rounds"),
+  ]));
 
-  root.appendChild(sectionTitle("Work hours"));
-  for (const [key, label] of [["calfRaises", "Calf raises"], ["eyeBlinking", "Eye blinking breaks"]]) {
-    root.appendChild(itemCard(`${label} (target ${g.breaksGoal}×)`, true,
-      clamp01(d[key] / (g.breaksGoal || 10)), () => {},
+  // ---- Health extras (optional, collapsed)
+  root.appendChild(sectionTitle("💊 Health extras", "optional"));
+  root.appendChild(optionalGroup("Supplements, mints, body & mood (optional)", [
+    itemCard("Supplements", true, d.supplements ? 1 : 0, toggle("supplements"), () => {}),
+    itemCard("Neuro mints", true, d.neuroMints > 0 ? 1 : 0, () => {},
       (body) => {
-        body.appendChild(counterEl(d[key], 1, (v) => { d[key] = v; changed(); },
-          (v) => `${v}/${g.breaksGoal}`));
-        if (d[key] > 0 && d[key] < g.breaksGoal)
-          body.appendChild(noteEl(`⚠️ Only ${d[key]} so far. Target is ${g.breaksGoal}.`));
-      }));
-  }
+        body.appendChild(counterEl(d.neuroMints, 1, (v) => { d.neuroMints = v; changed(); },
+          (v) => `${v} mint${v === 1 ? "" : "s"}`));
+        body.appendChild(noteEl("Counts toward caffeine, B6 and B12 on the Dashboard. Not sent in summaries. Follow the label dose."));
+      }, "for macro/micro tracking only"),
+    bodyCard(d),
+  ]));
 
-  root.appendChild(sectionTitle("Health"));
-  root.appendChild(itemCard("Supplements", true, d.supplements ? 1 : 0,
-    () => { d.supplements = !d.supplements; changed(); }, () => {}));
-  root.appendChild(itemCard("Neuro mints (macros/micros only)", true, d.neuroMints > 0 ? 1 : 0, () => {},
-    (body) => {
-      body.appendChild(counterEl(d.neuroMints, 1, (v) => { d.neuroMints = v; changed(); },
-        (v) => `${v} mint${v === 1 ? "" : "s"}`));
-      body.appendChild(noteEl("Counts toward caffeine, B6 and B12 on the Dashboard. Not sent in summaries. Follow the label dose."));
-    }));
-  root.appendChild(bodyCard(d));
-
-  root.appendChild(sectionTitle("Night"));
-  root.appendChild(itemCard("Night detox", false, d.nightDetox ? 1 : 0,
-    () => { d.nightDetox = !d.nightDetox; changed(); }, () => {}));
-  root.appendChild(itemCard("Meditation", false, d.meditation ? 1 : 0,
-    () => { d.meditation = !d.meditation; changed(); }, () => {}));
-  root.appendChild(itemCard("Yoga Nidra", false, d.yogaNidra ? 1 : 0,
-    () => { d.yogaNidra = !d.yogaNidra; changed(); }, () => {}));
-
-  root.appendChild(sectionTitle("End of day"));
+  // ---- Night
+  root.appendChild(sectionTitle("🌙 Night", "wind down"));
+  root.appendChild(itemCard("Night detox", false, d.nightDetox ? 1 : 0, toggle("nightDetox"), () => {}));
+  root.appendChild(itemCard("Meditation", false, d.meditation ? 1 : 0, toggle("meditation"), () => {}));
+  root.appendChild(itemCard("Yoga Nidra", false, d.yogaNidra ? 1 : 0, toggle("yogaNidra"), () => {}));
   root.appendChild(itemCard("Handful of soaked nuts", true, d.soakedNuts ? 1 : 0,
-    () => { d.soakedNuts = !d.soakedNuts; changed(); }, () => {}));
+    toggle("soakedNuts"), () => {}, "end of day"));
 }
 
 function bodyCard(d) {
@@ -745,9 +815,9 @@ function renderDashboard() {
     ? `Carbs ${Math.round((total.carbs * 4 / total.kcal) * 100)}% · Protein ${Math.round((total.protein * 4 / total.kcal) * 100)}% · Fat ${Math.round((total.fat * 9 / total.kcal) * 100)}%`
     : "Log a meal to see the split.";
 
-  const mealTable = (fields, labels) => `<table><tr><th>Meal</th>${labels.map((l) => `<th>${l}</th>`).join("")}</tr>
+  const mealTable = (fields, labels) => `<div class="table-wrap"><table><tr><th>Meal</th>${labels.map((l) => `<th>${l}</th>`).join("")}</tr>
     ${MEALS.map((def) => `<tr><td>${def.label}</td>${fields.map((f) => `<td>${round(perMeal[def.id][f], 1)}</td>`).join("")}</tr>`).join("")}
-    <tr><td><strong>Total</strong></td>${fields.map((f) => `<td><strong>${round(total[f], 1)}</strong></td>`).join("")}</tr></table>`;
+    <tr><td><strong>Total</strong></td>${fields.map((f) => `<td><strong>${round(total[f], 1)}</strong></td>`).join("")}</tr></table></div>`;
 
   const lowNutrients = logged.length >= 3
     ? [["protein", "g", "dal, curd, eggs, paneer, sprouts"], ["fibre", "g", "vegetables, millets, whole dals"],
@@ -758,6 +828,12 @@ function renderDashboard() {
     : [];
 
   root.innerHTML = `
+  <div class="stat-grid">
+    <div class="stat"><strong>${completion(d).pct}%</strong><span>goals done</span></div>
+    <div class="stat"><strong>${Math.round(total.kcal)}</strong><span>kcal today</span></div>
+    <div class="stat"><strong>${round(total.protein, 0)}g</strong><span>protein</span></div>
+    <div class="stat"><strong>${round(total.gl, 0)}</strong><span>glycemic load</span></div>
+  </div>
   <div class="card"><h2>Today vs reference (${goals().reference === "female" ? "average Indian woman" : "average Indian man"})</h2>
     ${barRow("Calories", total.kcal, ref.kcal, "kcal")}
     ${barRow("Protein", total.protein, ref.protein, "g")}
@@ -787,11 +863,11 @@ function renderDashboard() {
     ${barRow("Fibre", avg.fibre, ref.fibre, "g")}${barRow("Iron", avg.iron, ref.iron, "mg")}
     ${barRow("Calcium", avg.calcium, ref.calcium, "mg")}${barRow("Vitamin C", avg.vitC, ref.vitC, "mg")}
     ${barRow("Vitamin B12", avg.b12, ref.b12, "mcg")}
-    <table><tr><th>Day</th><th>kcal</th><th>Protein</th><th>Fibre</th><th>GL</th><th>Done %</th></tr>
+    <div class="table-wrap"><table><tr><th>Day</th><th>kcal</th><th>Protein</th><th>Fibre</th><th>GL</th><th>Done %</th></tr>
     ${weekRows.map((r) => `<tr><td>${esc(prettyDate(r.key))}</td><td>${r.nutrition ? Math.round(r.nutrition.kcal) : "–"}</td>
       <td>${r.nutrition ? round(r.nutrition.protein, 1) : "–"}</td><td>${r.nutrition ? round(r.nutrition.fibre, 1) : "–"}</td>
       <td>${r.nutrition ? round(r.nutrition.gl, 1) : "–"}</td><td>${r.entry ? completion(r.entry).pct + "%" : "–"}</td></tr>`).join("")}
-    </table><p class="muted">Unlogged meals count as not eaten, so skipped logging makes averages look low.</p>`
+    </table></div><p class="muted">Unlogged meals count as not eaten, so skipped logging makes averages look low.</p>`
     : '<p class="muted">Log meals to see weekly averages.</p>'}
   </div>
   <div class="card"><h2>Supplement ideas (food first)</h2>
@@ -938,9 +1014,11 @@ function bindStaticEvents() {
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.onclick = () => {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-      for (const name of ["checklist", "dashboard", "settings"])
+      for (const name of ["checklist", "dashboard", "send", "settings"])
         $(`tab-${name}`).classList.toggle("hidden", name !== tab.dataset.tab);
       if (tab.dataset.tab === "dashboard") renderDashboard();
+      if (tab.dataset.tab === "send") $("summaryPreview").textContent = buildSummary();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
   });
   $("prevDay").onclick = () => { selectedDate = addDays(selectedDate, -1); renderAll(); };
@@ -952,6 +1030,7 @@ function bindStaticEvents() {
     if (e.target.value && e.target.value <= todayKey()) { selectedDate = e.target.value; renderAll(); }
   };
   $("demoBtn").onclick = enterDemo;
+  const demo2 = $("demoBtn2"); if (demo2) demo2.onclick = enterDemo;
   $("signOutBtn").onclick = async () => { await supabase?.auth.signOut(); };
   $("magicLinkForm").onsubmit = async (e) => {
     e.preventDefault();
