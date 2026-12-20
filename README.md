@@ -69,10 +69,15 @@ person's copy is independent, which is exactly what keeps the data private.
 - **📷 Snap a meal photo (Muse-exclusive):** in your Muse copy, every meal
   card has a Snap meal button — snap or upload a photo of the meal and Muse
   identifies the dishes and portions, matches them to the dish database, and
-  lets you confirm/edit quantities before saving. The photo stays only in
-  your own Muse sandbox, is deletable anytime, and is never sent to your
-  buddy unless you explicitly opt in. In the Claude/browser copy the button
-  explains the feature; logging there is search + quick chips as usual.
+  lets you confirm/edit quantities before saving, then creates a nicely
+  annotated meal image (dish labels, portions and nutrition caption). A
+  separate **Send picture to buddy** button after each meal lets you share
+  that annotated picture on its own — only when you tap it, never
+  automatically and never as part of the daily accountability summary.
+  Photos stay only in your own Muse sandbox, are deletable anytime, and
+  **auto-delete after 7 days** (your logged dishes stay). In the
+  Claude/browser copy the button explains the feature; logging there is
+  search + quick chips as usual.
 - **Weekly body measurements (Analyse → Body):** Sunday-morning weight +
   tape measurements (neck, upper arm, chest, waist, hips, thigh) on a body
   diagram — tap a tape ring or row to edit, cm/inches toggle, latest vs
