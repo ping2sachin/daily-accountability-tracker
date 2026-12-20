@@ -10,14 +10,14 @@ without changing the user-visible rules.
 ## Privacy rules (non-negotiable)
 
 - No backend, no third-party database, no login, no API keys, no analytics.
-- All private data — daily entries, body measurements, coach WhatsApp number
+- All private data — daily entries, body measurements, buddy WhatsApp number
   and email, goals, custom dishes — is stored only in the individual user's
   own Claude account, Muse sandbox, or browser.
 - No personal data or personal defaults are baked into code or shared
-  copies. Coach details and goals start blank/default for every new user.
+  copies. Buddy details and goals start blank/default for every new user.
 - Data leaves the sandbox only when the user explicitly sends a summary
   (WhatsApp/email), copies text, or downloads an export. **Body
-  measurements/weight are included in the WhatsApp/email coach summary only
+  measurements/weight are included in the WhatsApp/email buddy summary only
   if the user has ticked the explicit consent checkbox** (Send tab, mirrored
   in Settings; `settings.includeMeasurementsInSummary`, **default OFF**).
   Unticked = no measurement or weight values anywhere in the summary.
@@ -217,7 +217,7 @@ body fields so summaries and weight trends stay in sync.
 - **Exports:** measurements are in the JSON backup, CSV columns (neck,
   upper arm, thigh, waist-hip ratio alongside weight/waist/hips/chest),
   and Analyse-with-Muse/Claude prompts (Body tab button; appended to
-  Week/Month prompts). **Coach-summary consent:** measurements/weight appear
+  Week/Month prompts). **Buddy-summary consent:** measurements/weight appear
   in the WhatsApp/email summary only when the user ticks the clearly
   labelled checkbox beside the summary preview (default off, persisted as
   `settings.includeMeasurementsInSummary`); when ticked the summary carries
@@ -238,7 +238,7 @@ the tracker first and **only notify when relevant**:
   only if not already ticked.
 - **Evening steps check:** if steps are below goal, say how many remain.
 - **Night wrap-up:** list required items still incomplete (detox,
-  meditation, Yoga Nidra, dinner) and prompt to send the coach summary.
+  meditation, Yoga Nidra, dinner) and prompt to send the buddy summary.
 - **Sunday measurements:** Sunday morning, ask the user to record weight
   and tape measurements (neck, upper arm, chest, waist, hips, thigh) in
   Analyse → Body — only if no entry in the last 7 days; celebrate
@@ -254,7 +254,7 @@ weight milestones toward the user's target. Rules: respect the setting
 (off = no nudges), respect quiet hours / user-chosen times, never nag
 about items already done, keep messages short and kind, never present
 estimates as medical advice, and never send tracker data anywhere except
-back to the user (coach summaries remain user-initiated).
+back to the user (buddy summaries remain user-initiated).
 
 Claude artifacts cannot proactively notify: on the Claude/browser targets
 milestones and analysis appear **in-app only** (Analyse tabs incl. the
@@ -283,8 +283,8 @@ nuts; night detox; meditation; yoga nidra; body measurements/weight **only if th
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
 no measurement values at all); mood if present; estimated kcal/protein/glycemic load if food logged; final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
-`wa.me/<coach number>` (10-digit numbers get country code 91 prefixed; blank
-number opens the contact picker). Email uses `mailto:` to the coach email
+`wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
+number opens the contact picker). Email uses `mailto:` to the buddy email
 with daily + weekly summary in the body.
 
 **Weekly summary:** the last 7 logged days' summaries plus streak and week
@@ -322,13 +322,16 @@ raw JSON, and merges by date. **Clear day** keeps body measurements.
 
 ## Settings
 
-Coach WhatsApp number, coach/summary email, **include-measurements-in-
+Buddy WhatsApp number, buddy/summary email, **include-measurements-in-
 summary consent checkbox (default off; same control on Send tab and in
 Settings)**, steps goal (default 5,000), hot
 water goal (default 2 glasses), work-hour breaks target (default 10), target
 weight, nutrient reference (average Indian man/woman), custom-dish list with
 delete, data erase. All settings start blank/default for every new user and
-persist through the platform storage adapter.
+persist through the platform storage adapter. The buddy contact keys are
+`buddyWhatsapp` / `buddyEmail`; loaders must also accept the legacy
+`coachWhatsapp` / `coachEmail` keys from before the rename so saved data and
+old backups keep working.
 
 ## Storage adapter contract
 
