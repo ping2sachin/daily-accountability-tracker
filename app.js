@@ -618,8 +618,12 @@ function mealCard(def) {
     snapNote.textContent = "📷 Snap-a-meal is exclusive to Muse: open your Muse copy of "
       + "this tracker, snap or upload a photo of this meal, and Muse identifies the "
       + "dishes and portions, matches them to the dish database, and lets you confirm "
-      + "or edit quantities before saving. Photo logging isn't available in the "
-      + "Claude/browser version — log this meal with search or the quick chips below.";
+      + "or edit quantities before saving. Muse then annotates the meal picture "
+      + "(dish labels, portions and nutrition) and gives each meal its own separate "
+      + "\u201cSend picture to buddy\u201d button — only if you tap it, never as part of the "
+      + "daily summary. Photos auto-delete after 7 days; logged dishes stay. "
+      + "Photo logging isn't available in the Claude/browser version — log this meal "
+      + "with search or the quick chips below.";
     snapBtn.onclick = () => {
       const show = snapNote.classList.toggle("hidden") === false;
       snapBtn.setAttribute("aria-expanded", String(show));
