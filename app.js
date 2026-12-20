@@ -1,19 +1,14 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { DISHES, DISH_BY_NAME, dishNutrition } from "./dishes.js";
 
-// ------------------------------------------------------------------ config
-const isConfigured =
-  SUPABASE_URL && !SUPABASE_URL.includes("YOUR-PROJECT-REF") &&
-  SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
-const demoRequested = new URLSearchParams(location.search).has("demo");
-let supabase = null;
-let user = null;
-let demoMode = false;
+// Daily Accountability Tracker — platform-native, no backend, no login.
+// This same code runs inside a Claude artifact, as the reference build for a
+// Muse space, or as a plain local page. All private data (entries,
+// settings, custom dishes) stays in the user's own Claude/Muse sandbox or
+// browser via the storage adapter below. See README.md / SPEC.md.
 
 // ------------------------------------------------------------------ state
 const DEFAULT_SETTINGS = {
-  coachWhatsapp: "", coachEmail: "", customDishes: [],
+  coachWhatsapp: "", coachEmail: "", customDishes: [], onboarded: false,
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
 let settings = structuredClone(DEFAULT_SETTINGS);
@@ -155,9 +150,8 @@ const day = () => getDay(selectedDate);
 const goals = () => settings.goals;
 
 // ---------------------------------------------------------- custom dishes
-// User-created dishes live in settings.customDishes. In Supabase mode they are
-// persisted inside the profiles.goals jsonb (no schema change needed); in demo
-// mode they are part of the localStorage settings blob.
+// User-created dishes live in settings.customDishes and persist through the
+// storage adapter with the rest of the settings.
 function sanitizeCustomDishes(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set(); const out = [];
@@ -318,104 +312,123 @@ function glRating(gl) {
 }
 
 // ------------------------------------------------------------------ storage
-const DEMO_KEY = "daily-accountability-demo-v1";
-function demoLoad() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(DEMO_KEY) || "{}");
-    if (raw.settings) settings = { ...structuredClone(DEFAULT_SETTINGS), ...raw.settings,
-      customDishes: sanitizeCustomDishes(raw.settings.customDishes),
-      goals: { ...DEFAULT_SETTINGS.goals, ...(raw.settings.goals || {}) } };
-    entries = new Map(Object.entries(raw.entries || {}).map(([k, v]) => [k, sanitizeDay(v)]));
-  } catch { /* start fresh */ }
-}
-function demoSave() {
-  localStorage.setItem(DEMO_KEY, JSON.stringify({ settings, entries: Object.fromEntries(entries) }));
-}
+// Storage adapter: the only platform-specific code in the app.
+//   1. Claude artifact persistent storage (window.storage, shared=false so
+//      each user's data is private to their own Claude account)
+//   2. Browser localStorage (local preview / Muse static space)
+//   3. In-memory fallback (data lasts for the session only)
+// A Muse fullstack space replaces this adapter with its own sandbox
+// database — see ONBOARDING-MUSE.md. Everything above/below is shared.
+const STORAGE_KEY = "daily-accountability-v1";
+const LEGACY_KEY = "daily-accountability-demo-v1"; // pre-restructure local data
+const memoryStore = new Map();
 
-async function loadFromSupabase() {
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-  if (profile) {
-    const { customDishes, ...goalValues } = profile.goals || {};
-    settings = {
-      coachWhatsapp: profile.coach_whatsapp || "", coachEmail: profile.coach_email || "",
-      customDishes: sanitizeCustomDishes(customDishes),
-      goals: { ...DEFAULT_SETTINGS.goals, ...goalValues },
-    };
-  }
-  const { data: rows, error } = await supabase.from("daily_entries")
-    .select("entry_date, data").order("entry_date", { ascending: false }).limit(730);
-  if (error) throw error;
-  entries = new Map((rows || []).map((r) => [r.entry_date, sanitizeDay(r.data)]));
+function localStorageWorks() {
+  try {
+    const k = "__dat_probe__";
+    localStorage.setItem(k, "1"); localStorage.removeItem(k);
+    return true;
+  } catch { return false; }
 }
-async function saveSettings() {
-  if (demoMode) { demoSave(); return; }
-  const { error } = await supabase.from("profiles").upsert({
-    id: user.id, coach_whatsapp: settings.coachWhatsapp,
-    coach_email: settings.coachEmail,
-    goals: { ...settings.goals, customDishes: settings.customDishes || [] },
-  });
-  if (error) throw error;
+const claudeStorage = () =>
+  (typeof window !== "undefined" && window.storage
+    && typeof window.storage.get === "function"
+    && typeof window.storage.set === "function") ? window.storage : null;
+
+const storage = {
+  get backend() {
+    if (claudeStorage()) return "claude";
+    if (localStorageWorks()) return "browser";
+    return "memory";
+  },
+  get label() {
+    return { claude: "your Claude account", browser: "this browser on this device",
+             memory: "this session only" }[this.backend];
+  },
+  async get(key) {
+    const cs = claudeStorage();
+    if (cs) {
+      try {
+        const result = await cs.get(key, false);
+        if (result && typeof result.value === "string") return result.value;
+        if (result && result.value != null) return JSON.stringify(result.value);
+      } catch { /* fall through to browser storage */ }
+    }
+    try {
+      const v = localStorage.getItem(key);
+      if (v != null) return v;
+    } catch { /* fall through to memory */ }
+    return memoryStore.has(key) ? memoryStore.get(key) : null;
+  },
+  async set(key, value) {
+    const cs = claudeStorage();
+    if (cs) {
+      try { await cs.set(key, value, false); return; }
+      catch { /* fall through to browser storage */ }
+    }
+    try { localStorage.setItem(key, value); return; }
+    catch { /* fall through to memory */ }
+    memoryStore.set(key, value);
+  },
+  async delete(key) {
+    const cs = claudeStorage();
+    if (cs && typeof cs.delete === "function") {
+      try { await cs.delete(key, false); } catch { /* keep clearing below */ }
+    }
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
+    memoryStore.delete(key);
+  },
+};
+
+function sanitizeSettings(raw) {
+  const base = structuredClone(DEFAULT_SETTINGS);
+  if (!raw || typeof raw !== "object") return base;
+  return {
+    coachWhatsapp: String(raw.coachWhatsapp ?? "").slice(0, 20),
+    coachEmail: String(raw.coachEmail ?? "").slice(0, 120),
+    customDishes: sanitizeCustomDishes(raw.customDishes),
+    onboarded: raw.onboarded === true,
+    goals: { ...base.goals, ...(raw.goals && typeof raw.goals === "object" ? raw.goals : {}) },
+  };
 }
+async function loadState() {
+  try {
+    let text = await storage.get(STORAGE_KEY);
+    if (text == null) text = await storage.get(LEGACY_KEY); // migrate old local data
+    const raw = JSON.parse(text || "{}");
+    settings = sanitizeSettings(raw.settings);
+    entries = new Map(Object.entries(raw.entries || {})
+      .filter(([k]) => /^\d{4}-\d{2}-\d{2}$/.test(k))
+      .map(([k, v]) => [k, sanitizeDay(v)]));
+  } catch { settings = structuredClone(DEFAULT_SETTINGS); entries = new Map(); }
+}
+async function persist() {
+  await storage.set(STORAGE_KEY,
+    JSON.stringify({ version: 1, settings, entries: Object.fromEntries(entries) }));
+}
+async function saveSettings() { await persist(); }
 function scheduleSave() {
-  $("saveStatus").textContent = demoMode ? "Saved in this browser (demo mode)" : "Saving…";
+  $("saveStatus").textContent = "Saving…";
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveDay, 600);
 }
 async function saveDay() {
-  const d = day(); const { pct, done } = completion(d);
   try {
-    if (demoMode) { demoSave(); }
-    else {
-      const { error } = await supabase.from("daily_entries").upsert(
-        { user_id: user.id, entry_date: selectedDate, data: d,
-          completion_percent: pct, items_done: done },
-        { onConflict: "user_id,entry_date" });
-      if (error) throw error;
-    }
-    $("saveStatus").textContent = demoMode
-      ? "Saved in this browser (demo mode)" : `Saved to your account · ${new Date().toLocaleTimeString()}`;
+    await persist();
+    $("saveStatus").textContent =
+      `Saved in ${storage.label} · ${new Date().toLocaleTimeString()}`;
   } catch (e) {
     $("saveStatus").textContent = `Could not save: ${e.message}`;
   }
 }
 function changed() { renderAll(); scheduleSave(); }
 
-// ------------------------------------------------------------------ auth
+// ------------------------------------------------------------------ init
 async function init() {
   bindStaticEvents();
-  if (!isConfigured || demoRequested) {
-    $("setupBanner").classList.toggle("hidden", isConfigured);
-    $("authStatus").textContent = isConfigured ? "Signed out" : "Demo available — login not switched on yet";
-    if (demoRequested) return enterDemo();
-    $("authView").classList.remove("hidden");
-    if (!isConfigured) {
-      for (const id of ["googleBtn", "emailInput"]) $(id).disabled = true;
-      document.querySelector("#magicLinkForm button[type=submit]").disabled = true;
-      $("authMessage").textContent = "Login will work once the owner connects the database. Use the demo above meanwhile.";
-    }
-    return;
-  }
-  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  supabase.auth.onAuthStateChange(async (_event, session) => {
-    user = session?.user ?? null;
-    if (user) {
-      $("authStatus").textContent = `Signed in as ${user.email}`;
-      $("signOutBtn").classList.remove("hidden");
-      $("authView").classList.add("hidden");
-      try { await loadFromSupabase(); } catch (e) { $("authStatus").textContent = `Load failed: ${e.message}`; }
-      showApp();
-    } else {
-      $("authStatus").textContent = "Signed out";
-      $("signOutBtn").classList.add("hidden");
-      $("appView").classList.add("hidden");
-      $("authView").classList.remove("hidden");
-    }
-  });
-}
-function enterDemo() {
-  demoMode = true; demoLoad();
-  $("authStatus").textContent = "Local demo mode — data stays in this browser";
-  $("authView").classList.add("hidden");
+  await loadState();
+  $("storageStatus").textContent = `Private · saved in ${storage.label}`;
+  $("welcomeCard").classList.toggle("hidden", settings.onboarded);
   showApp();
 }
 function showApp() {
@@ -1177,25 +1190,10 @@ function bindStaticEvents() {
   $("datePicker").onchange = (e) => {
     if (e.target.value && e.target.value <= todayKey()) { selectedDate = e.target.value; renderAll(); }
   };
-  $("demoBtn").onclick = enterDemo;
-  const demo2 = $("demoBtn2"); if (demo2) demo2.onclick = enterDemo;
-  $("signOutBtn").onclick = async () => { await supabase?.auth.signOut(); };
-  $("magicLinkForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const email = $("emailInput").value.trim();
-    $("authMessage").textContent = "Sending sign-in link…";
-    const { error } = await supabase.auth.signInWithOtp({
-      email, options: { emailRedirectTo: location.origin + location.pathname },
-    });
-    $("authMessage").textContent = error ? error.message
-      : "Check your email for the sign-in link, then open it on this device.";
-  };
-  $("googleBtn").onclick = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: location.origin + location.pathname },
-    });
-    if (error) $("authMessage").textContent = error.message;
+  $("welcomeDismiss").onclick = async () => {
+    settings.onboarded = true;
+    $("welcomeCard").classList.add("hidden");
+    try { await persist(); } catch { /* welcome simply reappears next time */ }
   };
   $("saveSettingsBtn").onclick = async () => {
     readSettingsForm();
@@ -1228,18 +1226,13 @@ function bindStaticEvents() {
       const raw = JSON.parse(await file.text());
       if (!raw || typeof raw !== "object" || typeof raw.entries !== "object") throw new Error("Not a tracker backup file.");
       if (raw.settings && typeof raw.settings === "object") {
-        settings = { ...structuredClone(DEFAULT_SETTINGS),
-          coachWhatsapp: String(raw.settings.coachWhatsapp ?? "").slice(0, 20),
-          coachEmail: String(raw.settings.coachEmail ?? "").slice(0, 120),
-          customDishes: sanitizeCustomDishes(raw.settings.customDishes),
-          goals: { ...DEFAULT_SETTINGS.goals, ...(raw.settings.goals || {}) } };
+        settings = sanitizeSettings(raw.settings);
         fillSettingsForm(); await saveSettings();
       }
       for (const [key, value] of Object.entries(raw.entries)) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(key)) entries.set(key, sanitizeDay(value));
       }
-      if (demoMode) demoSave();
-      else for (const key of entries.keys()) { selectedDate = key; await saveDay(); }
+      await persist();
       selectedDate = todayKey(); renderAll();
       alert("Backup imported.");
     } catch (err) { alert(`Import failed: ${err.message}`); }
@@ -1254,12 +1247,8 @@ function bindStaticEvents() {
   $("eraseAllBtn").onclick = async () => {
     if (!confirm("Erase ALL your tracker entries and settings? This cannot be undone.")) return;
     try {
-      if (demoMode) { localStorage.removeItem(DEMO_KEY); }
-      else {
-        const { error } = await supabase.from("daily_entries").delete().eq("user_id", user.id);
-        if (error) throw error;
-        await supabase.from("profiles").delete().eq("id", user.id);
-      }
+      await storage.delete(STORAGE_KEY);
+      await storage.delete(LEGACY_KEY);
       entries = new Map(); settings = structuredClone(DEFAULT_SETTINGS);
       fillSettingsForm(); renderAll(); alert("All tracker data erased.");
     } catch (e) { alert(`Erase failed: ${e.message}`); }
