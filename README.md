@@ -78,15 +78,18 @@ person's copy is independent, which is exactly what keeps the data private.
   most-logged foods, streaks and weight change for the month. Macro/micro
   bars vs an average Indian man/woman reference, food-first supplement
   ideas, estimated sugar/insulin (glycemic-load) curve, and a
-  copy-for-AI-analysis prompt per period.
+  **Analyse with Muse** per period (native analysis in your Muse copy;
+  Analyse with Claude in the Claude artifact — no copy-paste).
 - **Muse milestone notifications (Muse only):** your Muse can nudge you at
   the right moments — morning start, pre-lunch air-fried veggies, evening
   steps check, night wrap-up, weekly/monthly analysis — only when relevant,
   and celebrate streaks and milestones. Toggle in Settings. Claude/browser
   copies show milestones in-app only (artifacts can't proactively notify).
 - **Send & export:** WhatsApp summary to your coach, email summary (daily and
-  weekly), copy summary, copy-for-AI-analysis prompt, CSV (Excel) export,
-  JSON backup export/import, clear day, erase all data.
+  weekly), copy summary, Analyse with Muse, CSV (Excel) export, JSON
+  backup export/import, clear day, erase all data. **Body measurements and
+  weight are included in the coach summary only if you tick the checkbox**
+  next to the preview — off by default, your call every time.
 
 Nutrition figures are rough estimates for a typical serving — tracking aids,
 not medical advice. Glycemic-load/insulin curves are food-based estimates, not
