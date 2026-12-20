@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Daily Accountability Tracker</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌟</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>🌟 Daily Accountability</h1>
+    <p id="authStatus" class="muted">Loading…</p>
+  </div>
+  <button id="signOutBtn" class="btn ghost hidden" type="button">Sign out</button>
+</header>
+
+<div id="setupBanner" class="banner hidden">
+  <strong>Setup needed:</strong> Supabase is not configured yet. Fill in
+  <code>config.js</code> (see README) to enable login and cloud sync.
+  You can preview the tracker in local demo mode — data stays in this browser only.
+  <button id="demoBtn" class="btn small" type="button">Open local demo</button>
+</div>
+
+<section id="authView" class="card hidden">
+  <h2>Sign in</h2>
+  <p class="muted">Your entries are private to your account. Database row-level
+  security ensures only you can read or change your data.</p>
+  <form id="magicLinkForm">
+    <label for="emailInput">Email</label>
+    <input id="emailInput" type="email" autocomplete="email" required placeholder="you@example.com">
+    <button class="btn primary" type="submit">Email me a sign-in link</button>
+  </form>
+  <div class="divider">or</div>
+  <button id="googleBtn" class="btn" type="button">Continue with Google</button>
+  <p id="authMessage" class="muted" role="status"></p>
+</section>
+
+<main id="appView" class="hidden">
+  <nav class="tabs" aria-label="Main">
+    <button class="tab active" data-tab="checklist" type="button">Checklist</button>
+    <button class="tab" data-tab="dashboard" type="button">Dashboard</button>
+    <button class="tab" data-tab="settings" type="button">Settings &amp; export</button>
+  </nav>
+
+  <section class="card daybar">
+    <button id="prevDay" class="btn small" type="button" aria-label="Previous day">‹</button>
+    <div class="daybar-mid">
+      <input id="datePicker" type="date" aria-label="Day">
+      <span id="pastDayTag" class="tag hidden">past day</span>
+      <button id="todayBtn" class="btn small ghost hidden" type="button">Back to today</button>
+    </div>
+    <button id="nextDay" class="btn small" type="button" aria-label="Next day">›</button>
+  </section>
+
+  <div id="weekStrip" class="week-strip" aria-label="Last 7 days"></div>
+
+  <section id="tab-checklist">
+    <div class="card progress-card">
+      <div class="progress-head">
+        <strong id="progressText">0/9 required items</strong>
+        <strong id="progressPct">0%</strong>
+      </div>
+      <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+      <p id="streakText" class="muted"></p>
+      <p id="saveStatus" class="muted small-text" role="status"></p>
+    </div>
+    <div id="checklistRoot"></div>
+  </section>
+
+  <section id="tab-dashboard" class="hidden">
+    <div id="dashboardRoot"></div>
+  </section>
+
+  <section id="tab-settings" class="hidden">
+    <div class="card">
+      <h2>Your settings</h2>
+      <p class="muted">Stored in your own account row. Nothing is shared with other users.</p>
+      <label>Coach WhatsApp number (with country code)
+        <input id="setCoachWhatsapp" type="tel" inputmode="tel" placeholder="e.g. 91XXXXXXXXXX">
+      </label>
+      <label>Coach / summary email
+        <input id="setCoachEmail" type="email" placeholder="coach@example.com">
+      </label>
+      <div class="grid2">
+        <label>Daily steps goal <input id="setStepsGoal" type="number" min="0" step="500"></label>
+        <label>Hot water glasses <input id="setHotWaterGoal" type="number" min="0" step="1"></label>
+        <label>Work-hour breaks target <input id="setBreaksGoal" type="number" min="0" step="1"></label>
+        <label>Target weight (kg) <input id="setTargetWeight" type="number" min="0" step="0.1"></label>
+        <label>Nutrient reference
+          <select id="setReference">
+            <option value="male">Average Indian man</option>
+            <option value="female">Average Indian woman</option>
+          </select>
+        </label>
+      </div>
+      <button id="saveSettingsBtn" class="btn primary" type="button">Save settings</button>
+      <p id="settingsMessage" class="muted" role="status"></p>
+    </div>
+
+    <div class="card">
+      <h2>Send &amp; export</h2>
+      <div class="btn-row">
+        <button id="whatsappBtn" class="btn primary" type="button">Send to WhatsApp</button>
+        <button id="emailBtn" class="btn" type="button">Email summary</button>
+        <button id="copyAiBtn" class="btn" type="button">Copy for AI analysis</button>
+        <button id="copySummaryBtn" class="btn" type="button">Copy summary</button>
+      </div>
+      <div class="btn-row">
+        <button id="csvBtn" class="btn" type="button">Download CSV (Excel)</button>
+        <button id="backupBtn" class="btn" type="button">Download JSON backup</button>
+        <label class="btn file-btn">Import JSON backup
+          <input id="importInput" type="file" accept="application/json" hidden>
+        </label>
+      </div>
+      <p class="muted">Nutrition and glycemic-load figures are rough food-based
+      estimates, not medical advice or measured blood sugar / insulin.</p>
+    </div>
+
+    <div class="card danger">
+      <h2>Your data</h2>
+      <div class="btn-row">
+        <button id="clearDayBtn" class="btn" type="button">Clear this day</button>
+        <button id="eraseAllBtn" class="btn danger-btn" type="button">Erase all my tracker data</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="muted small-text">
+    Daily Accountability Tracker · your data is private to your account ·
+    estimates are rough guides only.
+  </footer>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
