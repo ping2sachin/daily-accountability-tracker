@@ -42,7 +42,10 @@ passwords in chat.
    - The full dish database from `dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
-   - Analyse tab with Day | Week | Month segmented tabs per SPEC.md
+   - Analyse tab with Day | Week | Month | Body segmented tabs per SPEC.md
+     (Body = weekly weight/tape measurements: SVG body diagram with tape
+     rings, cm/inches toggle stored in cm, latest-vs-previous chips,
+     waist-hip ratio, per-site trend charts, history, Sunday prompt card)
      (day insights + per-meal table + GL curve; week charts/averages/
      patterns; month heatmap calendar, most-logged foods, streaks, weight
      change), WhatsApp/email summaries, copy-for-AI-analysis per period,
@@ -67,7 +70,10 @@ passwords in chat.
    check-ins per SPEC.md's "Muse milestone notifications" section —
    morning start, pre-lunch air-fried veggies reminder, evening steps
    check, night incomplete-items nudge + coach-summary prompt, weekly
-   analysis ready, monthly analysis ready — each reading the tracker data
+   analysis ready, monthly analysis ready, and a **Sunday-morning
+   measurements check-in** (ask for weight + neck/upper arm/chest/waist/
+   hips/thigh tape measurements in Analyse → Body, only if none recorded
+   in the last 7 days) — each reading the tracker data
    first and notifying only when relevant (never nag about done items).
    Celebrate milestones as they happen: 3/7/14/30-day streaks, first 100%
    day, full week/month logged, steps-goal streaks, weight milestones
@@ -84,14 +90,17 @@ passwords in chat.
    - Dish search: "oats" returns oats upma and the full oats range;
      "uppittu" returns upma varieties; "air fried" finds air-fried veggies;
      add-your-own-dish saves and is searchable after reload.
-   - Analyse Day/Week/Month tabs render (sparse-data empty states included),
+   - Analyse Day/Week/Month/Body tabs render (sparse-data empty states
+     included); a saved measurement shows on the diagram/list with delta
+     chips and waist-hip ratio, cm/inches toggle converts display only,
      totals move when a meal is logged, month heatmap tap opens that day;
      WhatsApp summary preview
      matches SPEC.md format and order; CSV/JSON export downloads.
    - Settings and entries persist across reload; erase-all works.
    - No personal data anywhere in the built copy.
 8. **Hand over** with a short tour: how to tick a day, where to set the coach
-   number, how Send works, the Day/Week/Month Analyse tabs, the milestone
+   number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
+   measurements ritual), the milestone
    notifications you set up (and how to turn them off), and that they can
    ask you in chat to analyse their day, week or month from their entries.
 
