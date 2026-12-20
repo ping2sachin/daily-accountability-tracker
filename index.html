@@ -70,8 +70,13 @@
   </section>
 
   <section id="tab-dashboard" class="tab-page hidden">
-    <h2 class="page-title">Dashboard</h2>
-    <p class="muted page-sub">Nutrition estimates for the selected day. Rough guides, not medical advice.</p>
+    <h2 class="page-title">Analyse</h2>
+    <p class="muted page-sub">Food and habit analysis by day, week and month. Rough estimates, not medical advice.</p>
+    <div class="segmented" role="tablist" aria-label="Analysis period">
+      <button type="button" role="tab" data-analysis-tab="day" class="active" aria-selected="true">Day</button>
+      <button type="button" role="tab" data-analysis-tab="week" aria-selected="false">Week</button>
+      <button type="button" role="tab" data-analysis-tab="month" aria-selected="false">Month</button>
+    </div>
     <div id="dashboardRoot"></div>
   </section>
 
@@ -125,6 +130,13 @@
           </select>
         </label>
       </div>
+      <label class="check-row">
+        <input id="setMilestoneNotifications" type="checkbox">
+        <span><strong>Muse milestone notifications</strong><br>
+        <span class="muted small-text">In Muse, your assistant can nudge you at the right moments
+        (pre-lunch air-fried veggies, evening steps, night wrap-up) and celebrate streaks and
+        milestones. Claude/browser copies show milestones in-app only.</span></span>
+      </label>
       <button id="saveSettingsBtn" class="btn primary big" type="button">Save settings</button>
       <p id="settingsMessage" class="muted" role="status"></p>
     </div>
@@ -149,7 +161,7 @@
 
   <nav class="tabbar" aria-label="Main">
     <button class="tab active" data-tab="checklist" type="button"><span class="tab-icon">✓</span>Today</button>
-    <button class="tab" data-tab="dashboard" type="button"><span class="tab-icon">📊</span>Dashboard</button>
+    <button class="tab" data-tab="dashboard" type="button"><span class="tab-icon">📊</span>Analyse</button>
     <button class="tab" data-tab="send" type="button"><span class="tab-icon">💬</span>Send</button>
     <button class="tab" data-tab="settings" type="button"><span class="tab-icon">⚙️</span>Settings</button>
   </nav>
