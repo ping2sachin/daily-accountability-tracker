@@ -48,11 +48,16 @@ passwords in chat.
      waist-hip ratio, per-site trend charts, history, Sunday prompt card)
      (day insights + per-meal table + GL curve; week charts/averages/
      patterns; month heatmap calendar, most-logged foods, streaks, weight
-     change), WhatsApp/email summaries, copy-for-AI-analysis per period,
+     change), WhatsApp/email summaries, **Analyse with Muse** per period
+     wired natively (in-app AI action over the sandbox data, or handing the
+     period to the user's Muse in chat — never copy-paste as the primary
+     flow; a secondary "Copy prompt instead" link is the only fallback),
      CSV export,
      JSON backup export/import, clear day, erase all — per SPEC.md formats.
    - Settings (coach WhatsApp/email, goals, target weight, nutrient
-     reference, custom dishes, milestone-notifications toggle) starting
+     reference, custom dishes, milestone-notifications toggle,
+     include-measurements-in-summary consent checkbox **default OFF**)
+     starting
      **blank/default**. Never bake in the
      repo owner's or any other person's data, phone number or links.
    - A **glanceable home-screen widget view** for the space: today's
@@ -100,6 +105,12 @@ passwords in chat.
      totals move when a meal is logged, month heatmap tap opens that day;
      WhatsApp summary preview
      matches SPEC.md format and order; CSV/JSON export downloads.
+   - **Measurement consent:** with the Send-tab checkbox unticked (default),
+     the WhatsApp/email summary contains no measurement/weight values;
+     ticking it adds the latest measurements + change vs previous to the
+     preview, and the preference persists across reload.
+   - **Analyse with Muse** runs natively (in-app action or chat hand-off)
+     and shows a result without copy-paste.
    - Settings and entries persist across reload; erase-all works.
    - The home-screen **widget view renders** with today's progress %,
      x/9 goals, streak, next incomplete item and steps vs goal, and
@@ -108,7 +119,9 @@ passwords in chat.
 8. **Hand over** with a short tour: how to tick a day, where to set the coach
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
-   notifications you set up (and how to turn them off), and that they can
+   notifications you set up (and how to turn them off), the measurement
+   consent checkbox on Send (measurements reach the coach only if ticked),
+   the Analyse with Muse buttons, and that they can
    ask you in chat to analyse their day, week or month from their entries.
    **Include Home Screen widget setup** so the tracker is one tap away:
    - **iPhone:** long-press an empty spot on the Home Screen → **Edit** →
