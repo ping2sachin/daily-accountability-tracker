@@ -232,3 +232,32 @@ footer{text-align:center;padding:16px 0 8px}
 .heat-cell.selected{outline:2.5px solid var(--green-dark);outline-offset:-1px}
 .check-row{display:flex;gap:12px;align-items:flex-start;margin:14px 0;cursor:pointer}
 .check-row input{width:26px;height:26px;min-height:26px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--green-dark)}
+
+/* weekly body measurements */
+.segmented{grid-template-columns:repeat(4,1fr)}
+.sunday-prompt{background:var(--green-soft);border-radius:12px;padding:10px 12px;font-weight:650}
+.sunday-card{border-color:var(--green)}
+.measure-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.unit-toggle{display:flex;background:var(--grey-soft);border-radius:999px;padding:3px}
+.unit-toggle button{border:0;background:transparent;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer;color:var(--muted)}
+.unit-toggle button.active{background:#fff;color:var(--green-dark);box-shadow:var(--shadow)}
+.body-layout{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:start}
+@media(max-width:560px){.body-layout{grid-template-columns:110px 1fr}}
+.body-diagram{width:100%;height:auto}
+.tape-ring{cursor:pointer}
+.tape-ring:hover ellipse,.tape-ring:focus ellipse{stroke:#b45309;stroke-width:4}
+.measure-list{display:flex;flex-direction:column}
+.measure-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+  background:none;border:0;border-bottom:1px solid var(--border);padding:11px 2px;cursor:pointer;
+  font:inherit;text-align:left;color:inherit}
+.measure-row.static{cursor:default}
+.measure-name{font-weight:650}
+.measure-val{font-weight:800;white-space:nowrap;background:var(--grey-soft);border-radius:999px;padding:4px 12px}
+.delta-chip{font-size:.78rem;font-weight:700;border-radius:999px;padding:2px 8px;background:#e8ece8;color:var(--muted)}
+.delta-chip.down-good,.delta-chip.up-good{background:var(--green-soft);color:var(--green-dark)}
+.delta-chip.up{background:#fee2e2;color:#991b1b}
+.trend-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:560px){.trend-grid{grid-template-columns:1fr}}
+.trend-card h3{margin:0 0 4px}
+.trend-card p{margin:2px 0 0}
+.link-btn{background:none;border:0;color:var(--green-dark);font:inherit;font-weight:700;cursor:pointer;padding:0}
