@@ -29,6 +29,11 @@ h1{font-size:1.2rem;margin:0} h2{font-size:1.15rem;margin:.1rem 0 .5rem} h3{font
 .btn.small{min-height:44px;padding:8px 12px;font-size:.92rem}
 .btn.danger-btn{border-color:#fecaca;color:var(--red)}
 .btn-row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.snap-meal-btn{width:100%;margin-bottom:10px;color:var(--green-dark);
+  border-style:dashed;background:var(--green-soft,#eef6ee)}
+.snap-meal-note{color:var(--muted);font-size:.9rem;line-height:1.45;
+  margin:0 0 10px;padding:10px 12px;border:1px dashed var(--border);
+  border-radius:12px;background:#fbfdfb}
 .btn-row .btn{flex:1 1 auto}
 .file-btn{display:inline-flex;align-items:center;justify-content:center}
 input,select,textarea{width:100%;min-height:50px;padding:11px 13px;border:1.5px solid var(--border);
