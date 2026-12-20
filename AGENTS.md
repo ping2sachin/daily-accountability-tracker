@@ -11,7 +11,7 @@ Pointer file for any coding agent opening this repository.
   keys, no analytics. Data lives only in each user's own Claude account, Muse
   sandbox, or browser, via the storage adapter in `app.js` / SPEC.md.
 - **No personal data rule:** no real names, phone numbers, emails, links or
-  entries in code, docs or defaults. Coach details and goals start blank.
+  entries in code, docs or defaults. Buddy details and goals start blank.
 - Keep the dish database, scoring (9 required items, partial credit,
   mandatory air-fried veggies before lunch) and summary/export formats
   consistent across the Claude and Muse targets; change SPEC.md and the
