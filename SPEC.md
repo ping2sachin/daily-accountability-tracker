@@ -27,10 +27,12 @@ without changing the user-visible rules.
 - Nutrition and glycemic-load figures are rough estimates, labelled as such;
   never present them as medical measurements or advice.
 - **Meal photos (Muse-exclusive, see below)** are stored only in the
-  individual user's own Muse sandbox. A photo is never sent to the buddy
-  (WhatsApp/email), included in a summary/export, or shared anywhere unless
-  the user explicitly opts in for that photo/send; the default is never.
-  The user can delete a saved meal photo at any time.
+  individual user's own Muse sandbox and are **auto-deleted after 7 days**
+  (weekly retention; the logged dishes/nutrition remain). A photo is never
+  auto-sent, never included in the daily accountability summary/export, and
+  is shared only when the user explicitly taps that meal's separate
+  **Send picture to buddy** button. The user can also delete a saved meal
+  photo at any time.
 
 ## Daily checklist
 
@@ -132,21 +134,44 @@ lunch nutrition, without double-counting if that dish is also logged manually.
   such; low-confidence identifications are flagged for the user to check
   rather than silently logged. If identification fails (blurry photo, no
   food recognised, vision unavailable), say so plainly and fall back to
-  dish search / quick chips — never invent dishes.
+  dish search / quick chips — never invent dishes. After confirmation, Muse
+  also creates a nicely **annotated meal image**: the photo with clear dish
+  labels, confirmed portions/servings and a compact nutrition caption
+  (estimated kcal/protein/carbs/fat/fibre/glycemic load, labelled as rough
+  estimates), designed to be readable when shared. The user can preview the
+  annotated image, edit the underlying dishes/quantities (which regenerates
+  the annotation), and choose whether to share the annotated image or the
+  original photo. Each meal with a photo also gets its own separate
+  **Send picture to buddy** button after that meal. Tapping it opens the
+  native share sheet / WhatsApp with that meal's annotated picture (original
+  only if the user chooses it) and an optional short caption. This is
+  **separate from the daily accountability summary**: it sends just that
+  meal picture, only on that explicit tap, never automatically, and never
+  as part of the daily WhatsApp/email summary.
 - **Claude artifact / plain browser (reference implementation):** photo AI
   is **not** implemented. The button is an explanatory placeholder only:
-  tapping it explains that snap-a-meal is exclusive to Muse, that opening
-  their Muse copy lets them snap/upload a photo and auto-log after
-  confirming, and that in this copy the meal is logged with search or quick
-  chips. No camera capture, upload or image analysis is offered there.
+  tapping it explains that snap-a-meal, meal annotation and the per-meal
+  **Send picture to buddy** button are exclusive to Muse, that opening
+  their Muse copy lets them snap/upload a photo, auto-log after confirming,
+  preview the annotated meal image and optionally send that picture
+  separately to their buddy, and that in this copy the meal is logged with
+  search or quick chips. No camera capture, upload, image analysis,
+  annotation or picture-sending is offered there.
 
-Photo handling (Muse): the photo is stored only in the user's own Muse
-sandbox, attached to that meal/day so they can review what they ate. It is
-**never sent to the buddy** and never included in WhatsApp/email summaries
-or exports unless the user explicitly opts in for that specific send
-(default: never; no standing consent carries over). The user can view and
-**delete** a saved meal photo at any time; deleting the photo does not
-delete the logged dishes. Erase-all removes photos too.
+Photo handling and retention (Muse): the original photo and its annotated
+version are stored only in the user's own Muse sandbox, attached to that
+meal/day so they can review what they ate. **Both are auto-deleted after
+7 days** from when the photo was taken/uploaded (weekly cleanup, run on app
+open/sync and at least weekly); the confirmed logged dishes, portions and
+nutrition remain permanently in the day entry. Show the photo's remaining
+retention/expiry where practical, and warn that a picture the user wants to
+keep or send should be shared/downloaded before it expires. Photos are
+**never auto-sent** and are never included in the daily accountability
+WhatsApp/email summary or exports. The only sharing path is the separate
+per-meal **Send picture to buddy** button, tapped explicitly for that meal;
+no standing consent carries over to other meals or future photos. The user
+can view and **delete** a saved meal photo at any time; deleting the photo
+does not delete the logged dishes. Erase-all removes photos immediately too.
 
 ## Dish database
 
@@ -385,7 +410,7 @@ calf raises and eye-blinking `x/target times`; supplements; steps; soaked
 nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
 no measurement values at all); run distance/time/pace **only if the
-separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (Muse-exclusive snap photos stay in the user's sandbox unless the user explicitly opts in for that specific send); final line
+separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (Muse-exclusive snap/annotated photos are shared only via the separate per-meal **Send picture to buddy** button on explicit tap, never in this daily summary); final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the buddy email
@@ -448,9 +473,11 @@ JSON blob (`{ version, settings, entries }`) under a single key:
 2. **Muse:** the space's sandbox database (fullstack) — same blob shape or
    equivalent tables, plus Apple Health steps/weight auto-fill with source/
    date shown, manual entry always available, manual edits never silently
-   overwritten. Meal photos from the Muse-exclusive snap feature also live
-   only in this sandbox (attached to meal/day, user-deletable, erased by
-   erase-all); they are not part of the shared blob shape other targets use.
+   overwritten. Meal photos and annotated images from the Muse-exclusive
+   snap feature also live only in this sandbox (attached to meal/day,
+   user-deletable, erased by erase-all, and **auto-deleted after 7 days**
+   while logged dishes remain); they are not part of the shared blob shape
+   other targets use.
 3. **Browser fallback:** `localStorage`; in-memory as last resort.
 
 Legacy data (old sautéed-vegetables lunch gate, earlier local-storage key)
