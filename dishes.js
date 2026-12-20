@@ -46,7 +46,7 @@ const RAW_DISHES = [
 ["Burger (veg)","1 burger",450,12,52,20,5,30,"snack"],["Pizza (veg, 2 slices)","2 slices",520,20,64,20,5,38,"dairy"],
 ["Grilled chicken sandwich","1 sandwich",380,26,38,13,4,22,"meat"],["Wrap (paneer)","1 wrap",420,16,48,18,5,27,"dairy"],
 // Dal / curry / vegetables
-["Sautéed vegetables","1 katori",90,3,10,4,4,4,"veg"],["Mixed veg sabzi","1 katori",140,4,14,8,5,6,"veg"],
+["Sautéed vegetables","1 katori",90,3,10,4,4,4,"veg"],["Air fried vegetables","1 katori",80,3,10,3,4,4,"veg","air fried veggies airfryer roasted vegetables"],["Mixed veg sabzi","1 katori",140,4,14,8,5,6,"veg"],
 ["Coconut chutney","2 tbsp",90,1.5,4,8,2,1,"nut"],["Sabzi (generic)","1 katori",140,4,14,8,5,6,"veg"],
 ["Toor dal","1 katori",170,9,24,4,6,11,"dal"],["Moong dal","1 katori",160,10,23,3.5,6,10,"dal"],
 ["Masoor dal","1 katori",165,10,24,3,6,11,"dal"],["Chana dal","1 katori",190,10,28,4.5,8,12,"dal"],
