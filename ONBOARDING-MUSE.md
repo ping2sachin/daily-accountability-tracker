@@ -62,7 +62,12 @@ passwords in chat.
      user's Muse sandbox attached to that meal/day, viewable and deletable
      by the user, and **auto-deleted after 7 days** (weekly cleanup on app
      open/sync; logged dishes/nutrition remain; deleting a photo keeps the
-     logged dishes; erase-all removes photos immediately). The
+     logged dishes; erase-all removes photos immediately). Add a Settings
+     toggle **"Auto-clear meal photos at end of day"** (**default OFF**;
+     7-day deletion stays the baseline): when on, previous days' original +
+     annotated photos are deleted automatically on app open / when a new
+     day starts, and a **"Clear today's photos"** button deletes the
+     current day's photos on tap — logged dishes remain in both cases. The
      reference/Claude build only shows an explanatory placeholder for this
      button — the Muse copy is where it actually works.
    - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
@@ -142,7 +147,11 @@ passwords in chat.
      per-meal **Send picture to buddy** button shares only that meal's
      annotated picture via native share/WhatsApp on explicit tap (never
      auto-sends, never attaches to the daily summary), and that a photo
-     older than 7 days is auto-deleted while its logged dishes remain. A
+     older than 7 days is auto-deleted while its logged dishes remain.
+     Check the **"Auto-clear meal photos at end of day"** toggle defaults
+     off; with it on, a previous day's photo is gone on app open/new day
+     while today's stays, and **"Clear today's photos"** removes today's
+     photos immediately — logged dishes remain in both cases. A
      non-food or blurry photo fails honestly with the search/chips fallback.
    - Live run tracking (Analyse → Run + Start-a-run card under Movement)
      per SPEC.md: GPS start/pause/resume/finish, live distance/pace/
@@ -175,8 +184,10 @@ passwords in chat.
    (Muse-exclusive — snap/upload a meal photo, confirm the identified
    dishes/quantities, preview the annotated meal image, use the separate
    per-meal **Send picture to buddy** button only if they want that picture
-   shared, and note photos auto-delete after 7 days while logged dishes
-   stay), where to set the buddy
+   shared, note photos auto-delete after 7 days while logged dishes
+   stay, and point out the optional **"Auto-clear meal photos at end of
+   day"** toggle plus **"Clear today's photos"** button if they want
+   photos gone sooner), where to set the buddy
    number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
