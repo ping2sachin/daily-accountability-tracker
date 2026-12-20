@@ -16,7 +16,11 @@ without changing the user-visible rules.
 - No personal data or personal defaults are baked into code or shared
   copies. Coach details and goals start blank/default for every new user.
 - Data leaves the sandbox only when the user explicitly sends a summary
-  (WhatsApp/email), copies text, or downloads an export.
+  (WhatsApp/email), copies text, or downloads an export. **Body
+  measurements/weight are included in the WhatsApp/email coach summary only
+  if the user has ticked the explicit consent checkbox** (Send tab, mirrored
+  in Settings; `settings.includeMeasurementsInSummary`, **default OFF**).
+  Unticked = no measurement or weight values anywhere in the summary.
 - Nutrition and glycemic-load figures are rough estimates, labelled as such;
   never present them as medical measurements or advice.
 
@@ -136,9 +140,10 @@ The Analyse tab (bottom bar: Today / Analyse / Send / Settings) has a
 segmented **Day | Week | Month | Body** control. All figures are rough food-based
 estimates, labelled as such, never medical advice. Averages count only days
 with logged food (kcal > 0); completion averages count days with an entry.
-Unlogged days are shown as gaps, never invented. Every tab has a
-**Copy for AI analysis** button for that period and a graceful empty state
-when there is little or no data.
+Unlogged days are shown as gaps, never invented. Every tab has an **Analyse with Muse** button for that period (Analyse
+with Claude on the Claude target — see *Analyse with Muse / Claude* below)
+and a graceful empty state when there is little or no data. Copy-paste is
+only a secondary fallback, never the primary flow.
 
 References — average Indian man: 2100 kcal, 60 g protein, 300 g carbs,
 65 g fat, 30 g fibre, 19 mg iron, 1000 mg calcium, 80 mg vit C, 2.2 mcg
@@ -211,7 +216,12 @@ body fields so summaries and weight trends stay in sync.
   reminder (below); on Claude/browser it is in-app only.
 - **Exports:** measurements are in the JSON backup, CSV columns (neck,
   upper arm, thigh, waist-hip ratio alongside weight/waist/hips/chest),
-  and copy-for-AI text (Body tab button; appended to Week/Month prompts).
+  and Analyse-with-Muse/Claude prompts (Body tab button; appended to
+  Week/Month prompts). **Coach-summary consent:** measurements/weight appear
+  in the WhatsApp/email summary only when the user ticks the clearly
+  labelled checkbox beside the summary preview (default off, persisted as
+  `settings.includeMeasurementsInSummary`); when ticked the summary carries
+  the latest entry on/before that date with change vs the previous entry.
 
 ## Muse milestone notifications (Muse-native)
 
@@ -269,18 +279,33 @@ hot water `x/goal glasses` + mark; jeera water; breakfast; midday snack
 (optional); **air-fried veggies line** (`had ✅` / `not had ❌`) immediately
 before lunch; lunch; evening snack (optional); dinner; workout (optional);
 calf raises and eye-blinking `x/target times`; supplements; steps; soaked
-nuts; night detox; meditation; yoga nidra; weight/waist if present; mood if
-present; estimated kcal/protein/glycemic load if food logged; final line
+nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
+consent checkbox is ticked** (latest entry + change vs previous; otherwise
+no measurement values at all); mood if present; estimated kcal/protein/glycemic load if food logged; final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<coach number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the coach email
 with daily + weekly summary in the body.
 
 **Weekly summary:** the last 7 logged days' summaries plus streak and week
-score. **Copy for AI analysis:** a prompt asking for what went well, what was
-low, likely sugar/insulin peaks and causes, and 3–4 practical Indian-food
-fixes, with the summary, meal times and estimated totals attached, and the
-rough-estimate caveat.
+score (measurements, if consented, appear once in the daily summary, not
+repeated per day).
+
+**Analyse with Muse / Claude (primary, native — not copy-paste):** every
+Analyse tab (Day/Week/Month/Body) and the Send tab has an *Analyse … with
+Muse* button. In a Muse-built copy it runs native analysis — an in-app AI
+action over the tracker data, or handing the period to the user's Muse in
+chat — and shows the result in the tracker/chat with no copy-paste. In the
+Claude artifact the button reads *Analyse … with Claude* and calls Claude
+from inside the artifact on the viewer's usage. Only the plain browser
+reference copy, which has no native assistant, falls back — honestly
+labelled — to explaining this and copying the analysis prompt, with a
+secondary *Copy prompt instead* link everywhere. (Reference code exposes a
+`window.__trackerAnalyse(prompt, kind)` host hook for the Muse space
+ action and feature-detects `window.claude.complete` in Claude.) The prompt asks for what
+went well, what was low, likely sugar/insulin peaks and causes, and 3–4
+practical Indian-food fixes, with summary, meal times, estimated totals and
+the rough-estimate caveat.
 
 **CSV export** (Excel-compatible, UTF-8 BOM): one row per logged day — date,
 completion %, items done, hot water, jeera, per-meal text/kcal/protein,
@@ -297,7 +322,9 @@ raw JSON, and merges by date. **Clear day** keeps body measurements.
 
 ## Settings
 
-Coach WhatsApp number, coach/summary email, steps goal (default 5,000), hot
+Coach WhatsApp number, coach/summary email, **include-measurements-in-
+summary consent checkbox (default off; same control on Send tab and in
+Settings)**, steps goal (default 5,000), hot
 water goal (default 2 glasses), work-hour breaks target (default 10), target
 weight, nutrient reference (average Indian man/woman), custom-dish list with
 delete, data erase. All settings start blank/default for every new user and
