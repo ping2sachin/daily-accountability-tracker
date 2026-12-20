@@ -80,6 +80,12 @@ chat instead — the result must be the same.
   Add to Home Screen on iPhone, enter their coach's WhatsApp number once in
   Settings, tick the day, tap Send each evening. Their data is theirs alone;
   the owner cannot see it.
+- **Hand-over must include Home Screen setup:** open the artifact link in
+  the phone browser → **Share** → **Add to Home Screen** (iPhone; on
+  Android, browser menu → **Add to Home screen**). That pins a shortcut
+  icon that opens the tracker in one tap. Note it is a shortcut, not a
+  live widget — Claude artifacts have no glanceable widget view (the Muse
+  target does, via its Space widget).
 - Updates are automatic for viewers once the owner republishes: everyone
   gets the new version next time they open it, with their data intact.
 
