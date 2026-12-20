@@ -153,6 +153,27 @@ lunch nutrition, without double-counting if that dish is also logged manually.
   **separate from the daily accountability summary**: it sends just that
   meal picture, only on that explicit tap, never automatically, and never
   as part of the daily WhatsApp/email summary.
+  **Dish-correction learning (Muse):** if the photo detection gets a dish
+  wrong and the user corrects it — or the user enters a dish that is not in
+  the database at all — Muse must make sense of the corrected/new dish
+  itself rather than asking the user for numbers: research the dish on the
+  web (what it is, typical ingredients and preparation, typical serving
+  size), calculate rough kcal, protein, carbs, fat, fibre, glycemic load
+  and micros for that serving, and add it to the **user's personal dish
+  database** as a custom dish, with a short source note (where the
+  ingredients/serving basis came from) stored with it. From then on the
+  dish is searchable in every meal like any built-in dish (marked as the
+  user's own), and the meal's annotation, nutrition totals, Analyse and
+  summaries update to use the corrected dish and its values. All
+  researched/calculated figures are **rough estimates**, labelled as such;
+  the user can edit any value (name, serving, kcal/macros) afterwards, and
+  their edited values win. If web research is unavailable or the dish
+  cannot be identified confidently, say so plainly and fall back to the
+  manual add-your-own-dish form — never invent confident numbers. Learned
+  dishes live only in that user's personal database/sandbox (included in
+  their own backups/exports); they are **not** auto-committed to the
+  shared GitHub repo or anyone else's copy — contributing a dish upstream
+  is a separate, explicit user choice.
 - **Claude artifact / plain browser (reference implementation):** photo AI
   is **not** implemented. The button is an explanatory placeholder only:
   tapping it explains that snap-a-meal, meal annotation and the per-meal
@@ -161,7 +182,11 @@ lunch nutrition, without double-counting if that dish is also logged manually.
   preview the annotated meal image and optionally send that picture
   separately to their buddy, and that in this copy the meal is logged with
   search or quick chips. No camera capture, upload, image analysis,
-  annotation or picture-sending is offered there.
+  annotation or picture-sending is offered there, and there is no
+  dish-correction learning either: a dish missing from the database is
+  added only as a manual custom dish with values the user types in
+  themselves — no web research or auto-calculated nutrition is claimed
+  on this target.
 
 Photo handling and retention (Muse): the original photo and its annotated
 version are stored only in the user's own Muse sandbox, attached to that
@@ -217,7 +242,12 @@ all upma varieties.
 protein, carbs, optional fat/fibre; glycemic load estimated from carbs.
 Custom dishes are saved in the user's settings, searchable in every meal
 thereafter (marked as theirs), included in backups, listed and deletable in
-Settings, capped (200) and sanitized on load/import.
+Settings, capped (200) and sanitized on load/import. On the **Muse**
+target, a corrected photo detection or a not-in-database dish is researched
+and calculated by Muse and added here automatically with a source note
+(see *Dish-correction learning* under Meal photo snap above); on the
+Claude/browser target custom dishes are manual-only, with user-entered
+values.
 
 ## Analyse (Day / Week / Month / Body tabs)
 
