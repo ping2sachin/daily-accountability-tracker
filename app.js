@@ -1,0 +1,1041 @@
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { DISHES, DISH_BY_NAME, dishNutrition } from "./dishes.js";
+
+// ------------------------------------------------------------------ config
+const isConfigured =
+  SUPABASE_URL && !SUPABASE_URL.includes("YOUR-PROJECT-REF") &&
+  SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
+const demoRequested = new URLSearchParams(location.search).has("demo");
+let supabase = null;
+let user = null;
+let demoMode = false;
+
+// ------------------------------------------------------------------ state
+const DEFAULT_SETTINGS = {
+  coachWhatsapp: "", coachEmail: "",
+  goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
+};
+let settings = structuredClone(DEFAULT_SETTINGS);
+let entries = new Map();          // "YYYY-MM-DD" -> day data object
+let selectedDate = todayKey();
+let saveTimer = null;
+
+const MEALS = [
+  { id: "breakfast", label: "Breakfast", defaultTime: "08:00",
+    chips: ["Oats porridge", "Oats upma", "Cut fruits", "Coffee / tea with Sugarfree Gold", "Protein shake"] },
+  { id: "middaySnack", label: "Midday snack", defaultTime: "11:00", optional: true,
+    chips: ["Fruit", "Buttermilk", "Roasted chana", "Coffee / tea with Sugarfree Gold", "Protein shake"] },
+  { id: "lunch", label: "Lunch", defaultTime: "13:30",
+    chips: ["Jowar roti + coconut chutney", "Jowar roti + sabzi", "Curd rice (sautéed)", "Protein shake"] },
+  { id: "eveningSnack", label: "Evening snack", defaultTime: "17:00", optional: true,
+    chips: ["Sprouts", "Roasted makhana", "Coffee / tea with Sugarfree Gold", "Protein shake"] },
+  { id: "dinner", label: "Dinner", defaultTime: "20:00",
+    chips: ["Akki roti + coconut chutney", "Akki roti + sabzi", "Tomato soup", "Protein shake"] },
+];
+
+// Quick chips mapped to dish-database entries for nutrition estimates.
+const CHIP_DISHES = {
+  "Oats porridge": [["Oats porridge", 1]], "Oats upma": [["Oats upma", 1]],
+  "Cut fruits": [["Cut fruits", 1]], "Fruit": [["Cut fruits", 1]],
+  "Coffee / tea with Sugarfree Gold": [["Coffee with milk (sugar-free)", 1]],
+  "Protein shake": [["Protein shake", 1]], "Buttermilk": [["Buttermilk", 1]],
+  "Roasted chana": [["Roasted chana", 1]], "Sprouts": [["Sprouts salad", 1]],
+  "Roasted makhana": [["Roasted makhana", 1]], "Tomato soup": [["Tomato soup", 1]],
+  "Jowar roti + coconut chutney": [["Coconut chutney", 1]],
+  "Jowar roti + sabzi": [["Sabzi (generic)", 1]],
+  "Curd rice (sautéed)": [["Curd rice (sautéed)", 1]],
+  "Akki roti + coconut chutney": [["Coconut chutney", 1]],
+  "Akki roti + sabzi": [["Sabzi (generic)", 1]],
+};
+
+const REFERENCES = {
+  male:   { kcal: 2100, protein: 60, carbs: 300, fat: 65, fibre: 30, iron: 19, calcium: 1000, vitC: 80, b12: 2.2, b6: 1.9, caffeine: 400, glLimit: 100 },
+  female: { kcal: 1700, protein: 55, carbs: 240, fat: 55, fibre: 25, iron: 29, calcium: 1000, vitC: 65, b12: 2.2, b6: 1.9, caffeine: 400, glLimit: 80 },
+};
+
+// ------------------------------------------------------------------ utils
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const round = (v, d = 0) => { const f = 10 ** d; return Math.round(v * f) / f; };
+
+function todayKey() { return dateKey(new Date()); }
+function dateKey(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function addDays(key, n) {
+  const d = new Date(`${key}T12:00:00`); d.setDate(d.getDate() + n); return dateKey(d);
+}
+function prettyDate(key) {
+  return new Date(`${key}T12:00:00`).toLocaleDateString(undefined,
+    { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+function download(filename, text, type = "text/plain") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ------------------------------------------------------------------ day model
+function emptyMeal(def) {
+  return { chips: [], dishes: [], notes: "", time: def.defaultTime, rotis: 0, katoris: 0, sauteedVeg: false };
+}
+function emptyDay() {
+  const meals = {}; for (const m of MEALS) meals[m.id] = emptyMeal(m);
+  return {
+    hotWater: 0, jeeraWater: false, meals, steps: 0,
+    workout: { types: [], runKm: null, burpees: 0, notes: "" },
+    calfRaises: 0, eyeBlinking: 0, supplements: false, soakedNuts: false,
+    neuroMints: 0, nightDetox: false, meditation: false, yogaNidra: false,
+    body: { weightKg: null, waistCm: null, hipsCm: null, chestCm: null, armsCm: null, thighsCm: null },
+    mood: null,
+  };
+}
+// Coerce imported/loaded data into the expected shape (never trust raw JSON).
+function sanitizeDay(raw) {
+  const day = emptyDay();
+  if (!raw || typeof raw !== "object") return day;
+  const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+  const bool = (v) => v === true;
+  day.hotWater = num(raw.hotWater); day.jeeraWater = bool(raw.jeeraWater);
+  day.steps = num(raw.steps); day.calfRaises = num(raw.calfRaises);
+  day.eyeBlinking = num(raw.eyeBlinking); day.supplements = bool(raw.supplements);
+  day.soakedNuts = bool(raw.soakedNuts); day.neuroMints = num(raw.neuroMints);
+  day.nightDetox = bool(raw.nightDetox); day.meditation = bool(raw.meditation);
+  day.yogaNidra = bool(raw.yogaNidra);
+  day.mood = ["😞", "😐", "🙂", "😄"].includes(raw.mood) ? raw.mood : null;
+  if (raw.workout && typeof raw.workout === "object") {
+    day.workout.types = Array.isArray(raw.workout.types)
+      ? raw.workout.types.filter((t) => ["running", "functional", "strength", "burpees"].includes(t)) : [];
+    day.workout.runKm = Number.isFinite(+raw.workout.runKm) && raw.workout.runKm != null ? +raw.workout.runKm : null;
+    day.workout.burpees = num(raw.workout.burpees);
+    day.workout.notes = String(raw.workout.notes ?? "").slice(0, 500);
+  }
+  if (raw.body && typeof raw.body === "object") {
+    for (const k of Object.keys(day.body)) {
+      const v = raw.body[k];
+      day.body[k] = v != null && Number.isFinite(+v) ? +v : null;
+    }
+  }
+  for (const def of MEALS) {
+    const m = raw.meals?.[def.id]; if (!m || typeof m !== "object") continue;
+    const meal = day.meals[def.id];
+    meal.chips = Array.isArray(m.chips) ? m.chips.filter((c) => def.chips.includes(c)) : [];
+    meal.dishes = Array.isArray(m.dishes) ? m.dishes
+      .filter((d) => d && DISH_BY_NAME.has(String(d.name).toLowerCase()))
+      .map((d) => ({ name: DISH_BY_NAME.get(String(d.name).toLowerCase()).name,
+                     servings: Math.max(0.5, Math.min(10, num(d.servings, 1))) })) : [];
+    meal.notes = String(m.notes ?? "").slice(0, 500);
+    meal.time = /^\d{2}:\d{2}$/.test(m.time) ? m.time : def.defaultTime;
+    meal.rotis = num(m.rotis); meal.katoris = num(m.katoris);
+    meal.sauteedVeg = bool(m.sauteedVeg);
+  }
+  return day;
+}
+function getDay(key) {
+  if (!entries.has(key)) {
+    const day = emptyDay();
+    // Carry body measurements forward from the most recent earlier entry.
+    const prev = [...entries.keys()].filter((k) => k < key).sort().pop();
+    if (prev) day.body = { ...entries.get(prev).body };
+    entries.set(key, day);
+  }
+  return entries.get(key);
+}
+const day = () => getDay(selectedDate);
+const goals = () => settings.goals;
+
+// ------------------------------------------------------------------ scoring
+function mealHasFood(meal) { return meal.chips.length > 0 || meal.dishes.length > 0; }
+function requiredScores(d) {
+  const g = goals();
+  const lunch = d.meals.lunch;
+  const lunchMain = lunch.chips.some((c) => c !== "Protein shake") || lunch.dishes.length > 0 || lunch.rotis > 0;
+  return [
+    { id: "hotWater", label: "Hot water", score: clamp01(d.hotWater / (g.hotWaterGoal || 2)) },
+    { id: "jeera", label: "Jeera water", score: d.jeeraWater ? 1 : 0 },
+    { id: "breakfast", label: "Breakfast", score: mealHasFood(d.meals.breakfast) ? 1 : 0 },
+    { id: "lunch", label: "Lunch", score: (lunch.sauteedVeg ? 0.5 : 0) + (lunchMain ? 0.5 : 0) },
+    { id: "dinner", label: "Dinner", score: mealHasFood(d.meals.dinner) ? 1 : 0 },
+    { id: "steps", label: "Steps", score: clamp01(d.steps / (g.stepsGoal || 5000)) },
+    { id: "nightDetox", label: "Night detox", score: d.nightDetox ? 1 : 0 },
+    { id: "meditation", label: "Meditation", score: d.meditation ? 1 : 0 },
+    { id: "yogaNidra", label: "Yoga Nidra", score: d.yogaNidra ? 1 : 0 },
+  ];
+}
+function completion(d) {
+  const scores = requiredScores(d);
+  const pct = Math.round((scores.reduce((s, x) => s + x.score, 0) / scores.length) * 100);
+  const done = scores.filter((x) => x.score >= 1).length;
+  return { pct, done, total: scores.length, scores };
+}
+function streakAndWeek() {
+  let streak = 0;
+  for (let i = 0; ; i++) {
+    const key = addDays(todayKey(), -i);
+    const d = entries.get(key);
+    if (d && completion(d).pct >= 80) streak++;
+    else if (i === 0) continue; // today still in progress
+    else break;
+    if (i > 365) break;
+  }
+  let sum = 0, counted = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = entries.get(addDays(todayKey(), -i));
+    if (d) { sum += completion(d).pct; counted++; }
+  }
+  return { streak, weekScore: counted ? Math.round(sum / counted) : 0 };
+}
+
+// ------------------------------------------------------------------ nutrition
+const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "fibre", "gl", "iron", "calcium", "vitC", "b12", "b6", "caffeine"];
+const zeroNutrition = () => Object.fromEntries(NUTRIENTS.map((n) => [n, 0]));
+function addNutrition(acc, n) { for (const k of NUTRIENTS) acc[k] += n[k] || 0; return acc; }
+
+function mealNutrition(meal, mealId) {
+  const total = zeroNutrition();
+  for (const chip of meal.chips)
+    for (const [name, servings] of CHIP_DISHES[chip] || []) {
+      const dish = DISH_BY_NAME.get(name.toLowerCase());
+      if (dish) addNutrition(total, dishNutrition(dish, servings));
+    }
+  for (const { name, servings } of meal.dishes) {
+    const dish = DISH_BY_NAME.get(name.toLowerCase());
+    if (dish) addNutrition(total, dishNutrition(dish, servings));
+  }
+  if (meal.sauteedVeg)
+    addNutrition(total, dishNutrition(DISH_BY_NAME.get("sautéed vegetables"), 1));
+  if (meal.rotis > 0) {
+    const rotiName = mealId === "lunch" ? "jowar roti" : mealId === "dinner" ? "akki roti" : "wheat roti / chapati";
+    addNutrition(total, dishNutrition(DISH_BY_NAME.get(rotiName), meal.rotis));
+  }
+  if (meal.katoris > 0)
+    addNutrition(total, dishNutrition(DISH_BY_NAME.get("coconut chutney"), meal.katoris));
+  return total;
+}
+function dayNutrition(d) {
+  const perMeal = {}; const total = zeroNutrition();
+  for (const def of MEALS) {
+    perMeal[def.id] = mealNutrition(d.meals[def.id], def.id);
+    addNutrition(total, perMeal[def.id]);
+  }
+  if (d.neuroMints > 0) { // macros/micros only; never in WhatsApp summary
+    addNutrition(total, { kcal: 6.5 * d.neuroMints, protein: 0.17 * d.neuroMints,
+      carbs: 1.37 * d.neuroMints, fat: 0.04 * d.neuroMints, fibre: 0, gl: 0.5 * d.neuroMints,
+      iron: 0, calcium: 0, vitC: 0, b12: 2.2 * d.neuroMints, b6: 0.7 * d.neuroMints,
+      caffeine: 40 * d.neuroMints });
+  }
+  return { perMeal, total };
+}
+function glRating(gl) {
+  const limit = REFERENCES[goals().reference]?.glLimit ?? 100;
+  const scaled = gl / (limit / 100);
+  return scaled < 10 ? "low" : scaled < 20 ? "medium" : "high";
+}
+
+// ------------------------------------------------------------------ storage
+const DEMO_KEY = "daily-accountability-demo-v1";
+function demoLoad() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DEMO_KEY) || "{}");
+    if (raw.settings) settings = { ...structuredClone(DEFAULT_SETTINGS), ...raw.settings,
+      goals: { ...DEFAULT_SETTINGS.goals, ...(raw.settings.goals || {}) } };
+    entries = new Map(Object.entries(raw.entries || {}).map(([k, v]) => [k, sanitizeDay(v)]));
+  } catch { /* start fresh */ }
+}
+function demoSave() {
+  localStorage.setItem(DEMO_KEY, JSON.stringify({ settings, entries: Object.fromEntries(entries) }));
+}
+
+async function loadFromSupabase() {
+  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  if (profile) {
+    settings = {
+      coachWhatsapp: profile.coach_whatsapp || "", coachEmail: profile.coach_email || "",
+      goals: { ...DEFAULT_SETTINGS.goals, ...(profile.goals || {}) },
+    };
+  }
+  const { data: rows, error } = await supabase.from("daily_entries")
+    .select("entry_date, data").order("entry_date", { ascending: false }).limit(730);
+  if (error) throw error;
+  entries = new Map((rows || []).map((r) => [r.entry_date, sanitizeDay(r.data)]));
+}
+async function saveSettings() {
+  if (demoMode) { demoSave(); return; }
+  const { error } = await supabase.from("profiles").upsert({
+    id: user.id, coach_whatsapp: settings.coachWhatsapp,
+    coach_email: settings.coachEmail, goals: settings.goals,
+  });
+  if (error) throw error;
+}
+function scheduleSave() {
+  $("saveStatus").textContent = demoMode ? "Saved in this browser (demo mode)" : "Saving…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveDay, 600);
+}
+async function saveDay() {
+  const d = day(); const { pct, done } = completion(d);
+  try {
+    if (demoMode) { demoSave(); }
+    else {
+      const { error } = await supabase.from("daily_entries").upsert(
+        { user_id: user.id, entry_date: selectedDate, data: d,
+          completion_percent: pct, items_done: done },
+        { onConflict: "user_id,entry_date" });
+      if (error) throw error;
+    }
+    $("saveStatus").textContent = demoMode
+      ? "Saved in this browser (demo mode)" : `Saved to your account · ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    $("saveStatus").textContent = `Could not save: ${e.message}`;
+  }
+}
+function changed() { renderAll(); scheduleSave(); }
+
+// ------------------------------------------------------------------ auth
+async function init() {
+  bindStaticEvents();
+  if (!isConfigured || demoRequested) {
+    $("setupBanner").classList.toggle("hidden", isConfigured);
+    $("authStatus").textContent = "Not configured — local demo available";
+    if (demoRequested) return enterDemo();
+    $("authView").classList.add("hidden");
+    return;
+  }
+  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    user = session?.user ?? null;
+    if (user) {
+      $("authStatus").textContent = `Signed in as ${user.email}`;
+      $("signOutBtn").classList.remove("hidden");
+      $("authView").classList.add("hidden");
+      try { await loadFromSupabase(); } catch (e) { $("authStatus").textContent = `Load failed: ${e.message}`; }
+      showApp();
+    } else {
+      $("authStatus").textContent = "Signed out";
+      $("signOutBtn").classList.add("hidden");
+      $("appView").classList.add("hidden");
+      $("authView").classList.remove("hidden");
+    }
+  });
+}
+function enterDemo() {
+  demoMode = true; demoLoad();
+  $("authStatus").textContent = "Local demo mode — data stays in this browser";
+  $("authView").classList.add("hidden");
+  showApp();
+}
+function showApp() {
+  $("appView").classList.remove("hidden");
+  fillSettingsForm(); renderAll();
+}
+
+// ------------------------------------------------------------------ rendering
+function renderAll() {
+  $("datePicker").value = selectedDate;
+  $("datePicker").max = todayKey();
+  const isPast = selectedDate < todayKey();
+  $("pastDayTag").classList.toggle("hidden", !isPast);
+  $("todayBtn").classList.toggle("hidden", !isPast);
+  renderWeekStrip(); renderProgress(); renderChecklist(); renderDashboard();
+}
+function renderWeekStrip() {
+  const strip = $("weekStrip"); strip.innerHTML = "";
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(todayKey(), -i);
+    const d = entries.get(key);
+    const pct = d ? completion(d).pct : null;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "week-day" + (key === selectedDate ? " selected" : "") +
+      (pct == null ? "" : pct >= 80 ? " good" : pct >= 40 ? " mid" : " low");
+    const label = new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" });
+    btn.innerHTML = `${esc(label)} ${key.slice(8)}<span class="pct">${pct == null ? "–" : pct + "%"}</span>`;
+    btn.onclick = () => { selectedDate = key; renderAll(); };
+    strip.appendChild(btn);
+  }
+}
+function renderProgress() {
+  const { pct, done, total } = completion(day());
+  $("progressText").textContent = `${done}/${total} required items · ${prettyDate(selectedDate)}`;
+  $("progressPct").textContent = `${pct}%`;
+  $("progressBar").style.width = `${pct}%`;
+  const { streak, weekScore } = streakAndWeek();
+  $("streakText").textContent =
+    `🔥 ${streak}-day streak (80%+) · week score ${weekScore}% · optional items don't affect the percentage`;
+}
+
+function tickButton(state, onClick, label) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "tick" + (state === 1 ? " done" : state > 0 ? " partial" : "");
+  b.textContent = state >= 1 ? "✓" : state > 0 ? "!" : "";
+  b.setAttribute("aria-label", label); b.onclick = onClick;
+  return b;
+}
+function counterEl(value, step, onChange, format = (v) => v) {
+  const wrap = document.createElement("span"); wrap.className = "counter";
+  const minus = document.createElement("button"); minus.type = "button"; minus.textContent = "−";
+  const val = document.createElement("span"); val.className = "value"; val.textContent = format(value);
+  const plus = document.createElement("button"); plus.type = "button"; plus.textContent = "+";
+  minus.onclick = () => onChange(Math.max(0, round(value - step, 2)));
+  plus.onclick = () => onChange(round(value + step, 2));
+  wrap.append(minus, val, plus);
+  return wrap;
+}
+function itemCard(title, optional, tickState, onTick, bodyBuilder) {
+  const card = document.createElement("div"); card.className = "card item";
+  card.appendChild(tickButton(tickState, onTick, title));
+  const body = document.createElement("div"); body.className = "item-body";
+  body.innerHTML = `<div class="item-title">${esc(title)}${optional ? ' <span class="optional">(optional)</span>' : ""}</div>`;
+  bodyBuilder(body);
+  card.appendChild(body);
+  return card;
+}
+function noteEl(text) { const p = document.createElement("div"); p.className = "item-note"; p.textContent = text; return p; }
+function sectionTitle(text) { const h = document.createElement("h3"); h.className = "section-title"; h.textContent = text; return h; }
+
+function recentFoods(mealId) {
+  const seen = []; const inMeal = new Set(day().meals[mealId].dishes.map((d) => d.name));
+  const keys = [...entries.keys()].sort().reverse();
+  for (const pass of [mealId, null]) {
+    for (const key of keys) {
+      const d = entries.get(key);
+      const meals = pass ? [d.meals[pass]] : MEALS.map((m) => d.meals[m.id]);
+      for (const meal of meals) for (const dish of meal.dishes)
+        if (!inMeal.has(dish.name) && !seen.includes(dish.name)) seen.push(dish.name);
+      if (seen.length >= 6) return seen.slice(0, 6);
+    }
+  }
+  return seen.slice(0, 6);
+}
+
+function mealCard(def) {
+  const d = day(); const meal = d.meals[def.id];
+  const score = def.id === "lunch"
+    ? (meal.sauteedVeg ? 0.5 : 0) + ((meal.chips.some((c) => c !== "Protein shake") || meal.dishes.length || meal.rotis > 0) ? 0.5 : 0)
+    : mealHasFood(meal) ? 1 : 0;
+  return itemCard(def.label, def.optional, score, () => {}, (body) => {
+    if (def.id === "lunch") {
+      const chips = document.createElement("div"); chips.className = "chips";
+      const veg = document.createElement("button"); veg.type = "button";
+      veg.className = "chip" + (meal.sauteedVeg ? " on" : "");
+      veg.textContent = "Sautéed vegetables (mandatory)";
+      veg.onclick = () => { meal.sauteedVeg = !meal.sauteedVeg; changed(); };
+      chips.appendChild(veg); body.appendChild(chips);
+      if (!meal.sauteedVeg) body.appendChild(noteEl("⚠️ Sautéed vegetables not had yet"));
+    }
+    const chips = document.createElement("div"); chips.className = "chips";
+    for (const chip of def.chips) {
+      const b = document.createElement("button"); b.type = "button";
+      b.className = "chip" + (meal.chips.includes(chip) ? " on" : "");
+      b.textContent = chip;
+      b.onclick = () => {
+        meal.chips = meal.chips.includes(chip) ? meal.chips.filter((c) => c !== chip) : [...meal.chips, chip];
+        changed();
+      };
+      chips.appendChild(b);
+    }
+    body.appendChild(chips);
+
+    const recent = recentFoods(def.id);
+    if (recent.length) {
+      const row = document.createElement("div"); row.className = "chips";
+      row.innerHTML = '<span class="muted small-text">Recent:</span>';
+      for (const name of recent) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip recent";
+        b.textContent = name;
+        b.onclick = () => { meal.dishes.push({ name, servings: 1 }); changed(); };
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+    }
+
+    for (const dish of meal.dishes) {
+      const row = document.createElement("div"); row.className = "dish-row";
+      const info = DISH_BY_NAME.get(dish.name.toLowerCase());
+      row.innerHTML = `<span class="name">${esc(dish.name)} <span class="muted small-text">${esc(info?.serving || "")} · ~${Math.round((info?.kcal || 0) * dish.servings)} kcal</span></span>`;
+      row.appendChild(counterEl(dish.servings, 0.5, (v) => {
+        if (v < 0.5) meal.dishes = meal.dishes.filter((x) => x !== dish);
+        else dish.servings = v;
+        changed();
+      }, (v) => `${v}×`));
+      body.appendChild(row);
+    }
+
+    const search = document.createElement("input");
+    search.type = "search"; search.placeholder = `Add a dish (${DISHES.length} in database)…`;
+    search.setAttribute("aria-label", `Add a dish to ${def.label}`);
+    const results = document.createElement("div");
+    search.oninput = () => {
+      const q = search.value.trim().toLowerCase(); results.innerHTML = "";
+      if (q.length < 2) return;
+      const matches = DISHES.filter((x) =>
+        x.name.toLowerCase().includes(q) ||
+        (q === "south" && /idli|dosa|pongal|bath|kuzhambu|poriyal|avial|kootu|appam|puttu|vada|uttapam|paddu|uppittu|rasam|sambar/.test(x.name.toLowerCase()))
+      ).slice(0, 8);
+      if (!matches.length) return;
+      results.className = "search-results";
+      for (const match of matches) {
+        const b = document.createElement("button"); b.type = "button";
+        b.innerHTML = `<span>${esc(match.name)} <span class="muted">${esc(match.serving)}</span></span><span class="muted">~${match.kcal} kcal · ${match.protein}g protein</span>`;
+        b.onclick = () => {
+          const existing = meal.dishes.find((x) => x.name === match.name);
+          if (existing) existing.servings = round(existing.servings + 0.5, 2);
+          else meal.dishes.push({ name: match.name, servings: 1 });
+          changed();
+        };
+        results.appendChild(b);
+      }
+    };
+    body.append(search, results);
+
+    const meta = document.createElement("div"); meta.className = "meal-meta";
+    const timeLabel = document.createElement("label"); timeLabel.textContent = "Approx time";
+    const time = document.createElement("input"); time.type = "time"; time.value = meal.time;
+    time.onchange = () => { meal.time = time.value || def.defaultTime; changed(); };
+    timeLabel.appendChild(time); meta.appendChild(timeLabel);
+    if (def.id === "lunch" || def.id === "dinner") {
+      const rotiLabel = document.createElement("label");
+      rotiLabel.append("Rotis ", counterEl(meal.rotis, 0.5, (v) => { meal.rotis = v; changed(); }));
+      const katoriLabel = document.createElement("label");
+      katoriLabel.append("Chutney / sabzi (katoris) ", counterEl(meal.katoris, 0.5, (v) => { meal.katoris = v; changed(); }));
+      meta.append(rotiLabel, katoriLabel);
+    }
+    body.appendChild(meta);
+
+    const n = mealNutrition(meal, def.id);
+    if (n.kcal > 0) body.appendChild(noteEl(
+      `~${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · est. sugar/insulin impact: ${glRating(n.gl)} (GL ${round(n.gl, 1)})`));
+
+    const notes = document.createElement("input");
+    notes.type = "text"; notes.placeholder = "Notes (anything else you ate)"; notes.value = meal.notes;
+    notes.onchange = () => { meal.notes = notes.value.slice(0, 500); changed(); };
+    body.appendChild(notes);
+  });
+}
+
+function renderChecklist() {
+  const root = $("checklistRoot"); root.innerHTML = "";
+  const d = day(); const g = goals();
+
+  root.appendChild(sectionTitle("Morning"));
+  root.appendChild(itemCard(`Hot water (target ${g.hotWaterGoal} glasses)`, false,
+    clamp01(d.hotWater / (g.hotWaterGoal || 2)), () => {},
+    (body) => {
+      body.appendChild(counterEl(d.hotWater, 1, (v) => { d.hotWater = v; changed(); },
+        (v) => `${v}/${g.hotWaterGoal}`));
+      if (d.hotWater > 0 && d.hotWater < g.hotWaterGoal)
+        body.appendChild(noteEl(`⚠️ Only ${d.hotWater} so far. Target is ${g.hotWaterGoal}.`));
+    }));
+  root.appendChild(itemCard("Jeera water (detox water)", false, d.jeeraWater ? 1 : 0,
+    () => { d.jeeraWater = !d.jeeraWater; changed(); }, () => {}));
+
+  root.appendChild(sectionTitle("Meals"));
+  for (const def of MEALS) root.appendChild(mealCard(def));
+
+  root.appendChild(sectionTitle("Movement"));
+  root.appendChild(itemCard(`Steps (goal ${g.stepsGoal.toLocaleString()})`, false,
+    clamp01(d.steps / (g.stepsGoal || 5000)), () => {},
+    (body) => {
+      const input = document.createElement("input");
+      input.type = "number"; input.min = "0"; input.step = "100"; input.value = d.steps || "";
+      input.placeholder = "Steps today";
+      input.onchange = () => { d.steps = Math.max(0, +input.value || 0); changed(); };
+      body.appendChild(input);
+      if (d.steps > 0 && d.steps < g.stepsGoal)
+        body.appendChild(noteEl(`⚠️ ${d.steps.toLocaleString()} steps so far`));
+    }));
+  root.appendChild(itemCard("Workout", true, d.workout.types.length ? 1 : 0, () => {}, (body) => {
+    const chips = document.createElement("div"); chips.className = "chips";
+    for (const [id, label] of [["running", "Running"], ["functional", "Functional training"],
+                               ["strength", "Strength training"], ["burpees", "Burpees"]]) {
+      const b = document.createElement("button"); b.type = "button";
+      b.className = "chip" + (d.workout.types.includes(id) ? " on" : ""); b.textContent = label;
+      b.onclick = () => {
+        d.workout.types = d.workout.types.includes(id)
+          ? d.workout.types.filter((t) => t !== id) : [...d.workout.types, id];
+        changed();
+      };
+      chips.appendChild(b);
+    }
+    body.appendChild(chips);
+    if (d.workout.types.includes("running")) {
+      const row = document.createElement("div"); row.className = "chips";
+      for (const km of [1, 2, 3]) {
+        const b = document.createElement("button"); b.type = "button";
+        b.className = "chip" + (d.workout.runKm === km ? " on" : ""); b.textContent = `${km}K run`;
+        b.onclick = () => { d.workout.runKm = km; changed(); };
+        row.appendChild(b);
+      }
+      const other = document.createElement("input");
+      other.type = "number"; other.min = "0"; other.step = "0.1"; other.placeholder = "Other distance (km)";
+      other.value = d.workout.runKm != null && ![1, 2, 3].includes(d.workout.runKm) ? d.workout.runKm : "";
+      other.onchange = () => { d.workout.runKm = other.value === "" ? null : Math.max(0, +other.value || 0); changed(); };
+      body.append(row, other);
+    }
+    if (d.workout.types.includes("burpees")) {
+      const label = document.createElement("label"); label.textContent = "Burpees count";
+      label.appendChild(counterEl(d.workout.burpees, 5, (v) => { d.workout.burpees = v; changed(); }));
+      const exact = document.createElement("input");
+      exact.type = "number"; exact.min = "0"; exact.placeholder = "Or type the count";
+      exact.onchange = () => { d.workout.burpees = Math.max(0, +exact.value || 0); changed(); };
+      body.append(label, exact);
+    }
+    const notes = document.createElement("input");
+    notes.type = "text"; notes.placeholder = "Workout notes (e.g. skipped — not feeling good)";
+    notes.value = d.workout.notes;
+    notes.onchange = () => { d.workout.notes = notes.value.slice(0, 500); changed(); };
+    body.appendChild(notes);
+  }));
+
+  root.appendChild(sectionTitle("Work hours"));
+  for (const [key, label] of [["calfRaises", "Calf raises"], ["eyeBlinking", "Eye blinking breaks"]]) {
+    root.appendChild(itemCard(`${label} (target ${g.breaksGoal}×)`, true,
+      clamp01(d[key] / (g.breaksGoal || 10)), () => {},
+      (body) => {
+        body.appendChild(counterEl(d[key], 1, (v) => { d[key] = v; changed(); },
+          (v) => `${v}/${g.breaksGoal}`));
+        if (d[key] > 0 && d[key] < g.breaksGoal)
+          body.appendChild(noteEl(`⚠️ Only ${d[key]} so far. Target is ${g.breaksGoal}.`));
+      }));
+  }
+
+  root.appendChild(sectionTitle("Health"));
+  root.appendChild(itemCard("Supplements", true, d.supplements ? 1 : 0,
+    () => { d.supplements = !d.supplements; changed(); }, () => {}));
+  root.appendChild(itemCard("Neuro mints (macros/micros only)", true, d.neuroMints > 0 ? 1 : 0, () => {},
+    (body) => {
+      body.appendChild(counterEl(d.neuroMints, 1, (v) => { d.neuroMints = v; changed(); },
+        (v) => `${v} mint${v === 1 ? "" : "s"}`));
+      body.appendChild(noteEl("Counts toward caffeine, B6 and B12 on the Dashboard. Not sent in summaries. Follow the label dose."));
+    }));
+  root.appendChild(bodyCard(d));
+
+  root.appendChild(sectionTitle("Night"));
+  root.appendChild(itemCard("Night detox", false, d.nightDetox ? 1 : 0,
+    () => { d.nightDetox = !d.nightDetox; changed(); }, () => {}));
+  root.appendChild(itemCard("Meditation", false, d.meditation ? 1 : 0,
+    () => { d.meditation = !d.meditation; changed(); }, () => {}));
+  root.appendChild(itemCard("Yoga Nidra", false, d.yogaNidra ? 1 : 0,
+    () => { d.yogaNidra = !d.yogaNidra; changed(); }, () => {}));
+
+  root.appendChild(sectionTitle("End of day"));
+  root.appendChild(itemCard("Handful of soaked nuts", true, d.soakedNuts ? 1 : 0,
+    () => { d.soakedNuts = !d.soakedNuts; changed(); }, () => {}));
+}
+
+function bodyCard(d) {
+  const card = document.createElement("div"); card.className = "card";
+  card.innerHTML = "<h3>Body (optional, carried forward)</h3>";
+  const grid = document.createElement("div"); grid.className = "grid2";
+  for (const [key, label] of [["weightKg", "Weight (kg)"], ["waistCm", "Waist (cm)"],
+      ["hipsCm", "Hips (cm)"], ["chestCm", "Chest (cm)"], ["armsCm", "Arms (cm)"], ["thighsCm", "Thighs (cm)"]]) {
+    const l = document.createElement("label"); l.textContent = label;
+    const input = document.createElement("input");
+    input.type = "number"; input.min = "0"; input.step = "0.1"; input.value = d.body[key] ?? "";
+    input.onchange = () => { d.body[key] = input.value === "" ? null : +input.value; changed(); };
+    l.appendChild(input); grid.appendChild(l);
+  }
+  card.appendChild(grid);
+  const moodLabel = document.createElement("div"); moodLabel.textContent = "Mood";
+  const moodRow = document.createElement("div"); moodRow.className = "mood-row";
+  for (const mood of ["😞", "😐", "🙂", "😄"]) {
+    const b = document.createElement("button"); b.type = "button";
+    b.className = "mood" + (d.mood === mood ? " on" : ""); b.textContent = mood;
+    b.onclick = () => { d.mood = d.mood === mood ? null : mood; changed(); };
+    moodRow.appendChild(b);
+  }
+  card.append(moodLabel, moodRow);
+  return card;
+}
+
+// ------------------------------------------------------------------ dashboard
+function barRow(label, value, reference, unit, invert = false) {
+  const pct = reference ? Math.min(100, (value / reference) * 100) : 0;
+  const cls = invert ? (value > reference ? "low" : "") : pct >= 90 ? "" : pct >= 60 ? "mid" : "low";
+  return `<div class="bar-row"><span>${esc(label)}</span>
+    <div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
+    <span>${round(value, value < 10 ? 1 : 0)} / ${reference} ${esc(unit)}</span></div>`;
+}
+function glCurveSvg(d) {
+  const points = [];
+  for (let mins = 360; mins <= 1440; mins += 15) {
+    let level = 0;
+    for (const def of MEALS) {
+      const meal = d.meals[def.id];
+      const gl = mealNutrition(meal, def.id).gl;
+      if (!gl) continue;
+      const [h, m] = meal.time.split(":").map(Number);
+      const t = mins - (h * 60 + m);
+      if (t >= 0 && t <= 240) level += gl * Math.exp(-((t - 50) ** 2) / (2 * 45 ** 2));
+    }
+    points.push([mins, level]);
+  }
+  const max = Math.max(10, ...points.map((p) => p[1]));
+  const x = (mins) => 30 + ((mins - 360) / 1080) * 640;
+  const y = (v) => 170 - (v / max) * 140;
+  const path = points.map((p, i) => `${i ? "L" : "M"}${round(x(p[0]), 1)},${round(y(p[1]), 1)}`).join(" ");
+  const peak = points.reduce((a, b) => (b[1] > a[1] ? b : a), points[0]);
+  const peakTime = `${String(Math.floor(peak[0] / 60)).padStart(2, "0")}:${String(peak[0] % 60).padStart(2, "0")}`;
+  const markers = MEALS.map((def) => {
+    const [h, m] = d.meals[def.id].time.split(":").map(Number);
+    const mx = x(h * 60 + m);
+    return `<line x1="${mx}" y1="20" x2="${mx}" y2="170" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+      <text x="${mx}" y="186" font-size="11" text-anchor="middle" fill="#5f6b64">${def.label[0]}</text>`;
+  }).join("");
+  return `<svg class="chart" viewBox="0 0 700 200" role="img" aria-label="Estimated glycemic load curve">
+    <rect x="30" y="20" width="640" height="50" fill="#fee2e2"/><rect x="30" y="70" width="640" height="50" fill="#fef9c3"/>
+    <rect x="30" y="120" width="640" height="50" fill="#dcfce7"/>${markers}
+    <path d="${path}" fill="none" stroke="#166534" stroke-width="2.5"/>
+    <text x="30" y="14" font-size="12" fill="#5f6b64">Estimated peak ~${peakTime} (GL ${round(peak[1], 1)}) · food-based estimate, not a measurement</text>
+  </svg>`;
+}
+function barsSvg(values, limit, labels) {
+  const max = Math.max(limit, ...values, 1);
+  const w = 700 / values.length;
+  const rects = values.map((v, i) => {
+    const h = (v / max) * 130;
+    const fill = v <= limit ? "#22c55e" : v <= limit * 1.2 ? "#f59e0b" : "#ef4444";
+    return `<rect x="${i * w + 14}" y="${150 - h}" width="${w - 28}" height="${h}" rx="4" fill="${fill}"/>
+      <text x="${i * w + w / 2}" y="166" font-size="11" text-anchor="middle" fill="#5f6b64">${esc(labels[i])}</text>
+      <text x="${i * w + w / 2}" y="${142 - h}" font-size="11" text-anchor="middle">${Math.round(v)}</text>`;
+  }).join("");
+  const limitY = 150 - (limit / max) * 130;
+  return `<svg class="chart" viewBox="0 0 700 180" role="img" aria-label="Daily glycemic load, last 7 days">
+    ${rects}<line x1="0" y1="${limitY}" x2="700" y2="${limitY}" stroke="#b45309" stroke-dasharray="5 4"/></svg>`;
+}
+function weightTrendSvg() {
+  const rows = [...entries.entries()].filter(([, d]) => d.body.weightKg != null)
+    .sort(([a], [b]) => a.localeCompare(b)).slice(-30);
+  if (rows.length < 2) return '<p class="muted">Log weight on at least two days to see the trend.</p>';
+  const vals = rows.map(([, d]) => d.body.weightKg);
+  const target = goals().targetWeightKg;
+  const min = Math.min(...vals, target ?? Infinity) - 1, max = Math.max(...vals, target ?? -Infinity) + 1;
+  const x = (i) => 30 + (i / (rows.length - 1)) * 640;
+  const y = (v) => 160 - ((v - min) / (max - min)) * 130;
+  const path = rows.map(([, d], i) => `${i ? "L" : "M"}${round(x(i), 1)},${round(y(d.body.weightKg), 1)}`).join(" ");
+  const targetLine = target != null
+    ? `<line x1="30" y1="${y(target)}" x2="670" y2="${y(target)}" stroke="#b45309" stroke-dasharray="5 4"/>
+       <text x="670" y="${y(target) - 4}" font-size="11" text-anchor="end" fill="#b45309">target ${target} kg</text>` : "";
+  return `<svg class="chart" viewBox="0 0 700 180" role="img" aria-label="Weight trend">
+    ${targetLine}<path d="${path}" fill="none" stroke="#166534" stroke-width="2.5"/>
+    <text x="30" y="176" font-size="11" fill="#5f6b64">${esc(rows[0][0])} · ${vals[0]} kg</text>
+    <text x="670" y="176" font-size="11" text-anchor="end" fill="#5f6b64">${esc(rows.at(-1)[0])} · ${vals.at(-1)} kg</text></svg>`;
+}
+
+function renderDashboard() {
+  const root = $("dashboardRoot"); if (!root) return;
+  const d = day(); const ref = REFERENCES[goals().reference] || REFERENCES.male;
+  const { perMeal, total } = dayNutrition(d);
+
+  const weekRows = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(selectedDate, -i);
+    const entry = entries.get(key);
+    weekRows.push({ key, entry, nutrition: entry ? dayNutrition(entry).total : null });
+  }
+  const logged = weekRows.filter((r) => r.nutrition && r.nutrition.kcal > 0);
+  const avg = zeroNutrition();
+  if (logged.length) for (const k of NUTRIENTS) avg[k] = logged.reduce((s, r) => s + r.nutrition[k], 0) / logged.length;
+
+  const macroSplit = total.kcal > 0
+    ? `Carbs ${Math.round((total.carbs * 4 / total.kcal) * 100)}% · Protein ${Math.round((total.protein * 4 / total.kcal) * 100)}% · Fat ${Math.round((total.fat * 9 / total.kcal) * 100)}%`
+    : "Log a meal to see the split.";
+
+  const mealTable = (fields, labels) => `<table><tr><th>Meal</th>${labels.map((l) => `<th>${l}</th>`).join("")}</tr>
+    ${MEALS.map((def) => `<tr><td>${def.label}</td>${fields.map((f) => `<td>${round(perMeal[def.id][f], 1)}</td>`).join("")}</tr>`).join("")}
+    <tr><td><strong>Total</strong></td>${fields.map((f) => `<td><strong>${round(total[f], 1)}</strong></td>`).join("")}</tr></table>`;
+
+  const lowNutrients = logged.length >= 3
+    ? [["protein", "g", "dal, curd, eggs, paneer, sprouts"], ["fibre", "g", "vegetables, millets, whole dals"],
+       ["iron", "mg", "ragi, leafy greens, dates — test haemoglobin/ferritin before iron supplements"],
+       ["calcium", "mg", "curd, milk, ragi, sesame"], ["vitC", "mg", "amla, guava, citrus, capsicum"],
+       ["b12", "mcg", "dairy, eggs — ask about a B12 test if persistently low"]]
+      .filter(([k]) => avg[k] < ref[k] * 0.75)
+    : [];
+
+  root.innerHTML = `
+  <div class="card"><h2>Today vs reference (${goals().reference === "female" ? "average Indian woman" : "average Indian man"})</h2>
+    ${barRow("Calories", total.kcal, ref.kcal, "kcal")}
+    ${barRow("Protein", total.protein, ref.protein, "g")}
+    ${barRow("Carbs", total.carbs, ref.carbs, "g")}
+    ${barRow("Fat", total.fat, ref.fat, "g")}
+    ${barRow("Fibre", total.fibre, ref.fibre, "g")}
+    ${barRow("Iron", total.iron, ref.iron, "mg")}
+    ${barRow("Calcium", total.calcium, ref.calcium, "mg")}
+    ${barRow("Vitamin C", total.vitC, ref.vitC, "mg")}
+    ${barRow("Vitamin B12", total.b12, ref.b12, "mcg")}
+    ${barRow("Vitamin B6", total.b6, ref.b6, "mg")}
+    ${barRow("Caffeine", total.caffeine, ref.caffeine, "mg", true)}
+    <p class="muted">Macro split: ${macroSplit}</p>
+    <p class="muted">Estimated glycemic load today: <strong>${round(total.gl, 1)}</strong>
+      (typical daily guide ~${ref.glLimit}) — ${glRating(total.gl * 2)} overall impact. Rough estimate only.</p>
+  </div>
+  <div class="card"><h2>Estimated sugar / insulin curve</h2>${glCurveSvg(d)}</div>
+  <div class="card"><h2>Daily glycemic load — last 7 days</h2>
+    ${barsSvg(weekRows.map((r) => r.nutrition?.gl || 0), ref.glLimit,
+      weekRows.map((r) => new Date(`${r.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" })))}
+  </div>
+  <div class="card"><h2>Macros per meal</h2>${mealTable(["kcal", "protein", "carbs", "fat", "fibre"], ["kcal", "Protein g", "Carbs g", "Fat g", "Fibre g"])}</div>
+  <div class="card"><h2>Micros per meal</h2>${mealTable(["iron", "calcium", "vitC", "b12"], ["Iron mg", "Calcium mg", "Vit C mg", "B12 mcg"])}</div>
+  <div class="card"><h2>Weekly average (${logged.length} logged day${logged.length === 1 ? "" : "s"})</h2>
+    ${logged.length ? `
+    ${barRow("Calories", avg.kcal, ref.kcal, "kcal")}${barRow("Protein", avg.protein, ref.protein, "g")}
+    ${barRow("Fibre", avg.fibre, ref.fibre, "g")}${barRow("Iron", avg.iron, ref.iron, "mg")}
+    ${barRow("Calcium", avg.calcium, ref.calcium, "mg")}${barRow("Vitamin C", avg.vitC, ref.vitC, "mg")}
+    ${barRow("Vitamin B12", avg.b12, ref.b12, "mcg")}
+    <table><tr><th>Day</th><th>kcal</th><th>Protein</th><th>Fibre</th><th>GL</th><th>Done %</th></tr>
+    ${weekRows.map((r) => `<tr><td>${esc(prettyDate(r.key))}</td><td>${r.nutrition ? Math.round(r.nutrition.kcal) : "–"}</td>
+      <td>${r.nutrition ? round(r.nutrition.protein, 1) : "–"}</td><td>${r.nutrition ? round(r.nutrition.fibre, 1) : "–"}</td>
+      <td>${r.nutrition ? round(r.nutrition.gl, 1) : "–"}</td><td>${r.entry ? completion(r.entry).pct + "%" : "–"}</td></tr>`).join("")}
+    </table><p class="muted">Unlogged meals count as not eaten, so skipped logging makes averages look low.</p>`
+    : '<p class="muted">Log meals to see weekly averages.</p>'}
+  </div>
+  <div class="card"><h2>Supplement ideas (food first)</h2>
+    ${logged.length < 3 ? '<p class="muted">Needs at least 3 logged days.</p>'
+      : lowNutrients.length
+        ? `<ul>${lowNutrients.map(([k, unit, tip]) =>
+            `<li><strong>${k}</strong> averaging ${round(avg[k], 1)} ${unit}/day — try ${esc(tip)}. Discuss supplements with your doctor; no doses here.</li>`).join("")}</ul>`
+        : '<p>No nutrient is averaging under 75% of reference this week. 🎉</p>'}
+    <p class="muted">Vitamin D and omega-3 aren't tracked; low vitamin D is common in India — a blood test is worth asking about. Estimates only, not medical advice.</p>
+  </div>
+  <div class="card"><h2>Weight trend</h2>${weightTrendSvg()}</div>
+  <div class="card"><h2>Last 7 days</h2>
+    ${weekRows.slice().reverse().map((r) => `<div class="dish-row"><span class="name">${esc(prettyDate(r.key))}</span>
+      <span class="muted">${r.entry ? `${completion(r.entry).done}/${completion(r.entry).total} items · ${completion(r.entry).pct}%` : "not logged"}
+      ${r.entry?.body.weightKg != null ? ` · ${r.entry.body.weightKg} kg` : ""}</span></div>`).join("")}
+  </div>`;
+}
+
+// ------------------------------------------------------------------ summaries & export
+const mark = (score) => (score >= 1 ? "✅" : score > 0 ? "⚠️" : "❌");
+function mealSummaryLine(def, meal) {
+  const parts = [...meal.chips];
+  for (const d of meal.dishes) parts.push(d.servings === 1 ? d.name : `${d.name} ×${d.servings}`);
+  if (meal.rotis > 0) parts.push(`Rotis: ${meal.rotis}`);
+  if (meal.katoris > 0) parts.push(`Chutney/sabzi: ${meal.katoris} katori`);
+  if (meal.notes) parts.push(meal.notes);
+  return parts.join(", ");
+}
+function buildSummary(key = selectedDate) {
+  const d = getDay(key); const g = goals();
+  const { pct, done, total, scores } = completion(d);
+  const scoreOf = (id) => scores.find((s) => s.id === id)?.score ?? 0;
+  const lunch = d.meals.lunch;
+  const workoutParts = [];
+  if (d.workout.types.includes("running")) workoutParts.push(`Running${d.workout.runKm ? ` ${d.workout.runKm} km` : ""}`);
+  if (d.workout.types.includes("functional")) workoutParts.push("Functional training");
+  if (d.workout.types.includes("strength")) workoutParts.push("Strength training");
+  if (d.workout.types.includes("burpees")) workoutParts.push(`Burpees: ${d.workout.burpees}`);
+  if (d.workout.notes) workoutParts.push(d.workout.notes);
+  const bodyParts = [];
+  if (d.body.weightKg != null) bodyParts.push(`Weight ${d.body.weightKg} kg`);
+  if (d.body.waistCm != null) bodyParts.push(`Waist ${d.body.waistCm} cm`);
+  const lines = [
+    `🌟 Daily Accountability Checklist — ${prettyDate(key)}`,
+    `• Wake up, hot water - ${d.hotWater}/${g.hotWaterGoal} glasses ${mark(scoreOf("hotWater"))}`,
+    `• Detox water (jeera water) ${mark(scoreOf("jeera"))}`,
+  ];
+  for (const def of MEALS) {
+    const meal = d.meals[def.id];
+    const text = mealSummaryLine(def, meal);
+    if (def.id === "lunch") {
+      lines.push(`• Lunch - ${text || "not logged"} ${mark(scoreOf("lunch"))}`);
+      lines.push(`  Sautéed vegetables - ${lunch.sauteedVeg ? "had ✅" : "not had ❌"}`);
+    } else if (def.optional) {
+      lines.push(`• ${def.label} - ${text || "skipped"} (optional)`);
+    } else {
+      lines.push(`• ${def.label} - ${text || "not logged"} ${mark(scoreOf(def.id))}`);
+    }
+  }
+  lines.push(
+    `• Workout - ${workoutParts.join(", ") || "not done"} (optional)`,
+    `• Calf raises - ${d.calfRaises}/${g.breaksGoal} times ${d.calfRaises >= g.breaksGoal ? "✅" : d.calfRaises > 0 ? "⚠️" : "(optional)"}`,
+    `• Eye blinking breaks - ${d.eyeBlinking}/${g.breaksGoal} times ${d.eyeBlinking >= g.breaksGoal ? "✅" : d.eyeBlinking > 0 ? "⚠️" : "(optional)"}`,
+    `• Supplements ${d.supplements ? "✅" : "(optional)"}`,
+    `• Steps - ${d.steps.toLocaleString()} ${mark(scoreOf("steps"))}`,
+    `• Handful of soaked nuts ${d.soakedNuts ? "✅" : "(optional)"}`,
+    `• Night detox ${mark(scoreOf("nightDetox"))}`,
+    `• Meditation ${mark(scoreOf("meditation"))}`,
+    `• Yoga Nidra ${mark(scoreOf("yogaNidra"))}`,
+  );
+  if (bodyParts.length) lines.push(`• ${bodyParts.join(" · ")}`);
+  if (d.mood) lines.push(`• Mood ${d.mood}`);
+  const n = dayNutrition(d).total;
+  if (n.kcal > 0) lines.push(`• Est. ${Math.round(n.kcal)} kcal · ${round(n.protein, 1)}g protein · glycemic load ${round(n.gl, 1)}`);
+  lines.push(`Done: ${done}/${total} items, ${pct}% overall`);
+  return lines.join("\n");
+}
+function weeklySummary() {
+  const parts = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(selectedDate, -i);
+    if (entries.has(key)) parts.push(buildSummary(key));
+  }
+  const { streak, weekScore } = streakAndWeek();
+  return `${parts.join("\n\n")}\n\nStreak: ${streak} days · Week score: ${weekScore}%`;
+}
+function csvExport() {
+  const header = ["Date", "Completion %", "Items done", "Hot water", "Jeera water",
+    ...MEALS.flatMap((m) => [m.label, `${m.label} kcal`, `${m.label} protein g`]),
+    "Sautéed vegetables", "Rotis (lunch)", "Rotis (dinner)", "Steps", "Workout", "Running (km)", "Burpees",
+    "Calf raise rounds", "Eye blinking rounds", "Supplements", "Soaked nuts", "Neuro mints",
+    "Night detox", "Meditation", "Yoga Nidra", "Weight (kg)", "Waist (cm)", "Hips (cm)", "Chest (cm)",
+    "Arms (cm)", "Thighs (cm)", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
+    "Iron mg", "Calcium mg", "Vitamin C mg", "Vitamin B12 mcg", "Vitamin B6 mg", "Caffeine mg", "Est. glycemic load"];
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [...entries.keys()].sort().map((key) => {
+    const d = entries.get(key); const { pct, done } = completion(d);
+    const { perMeal, total } = dayNutrition(d);
+    return [key, pct, done, d.hotWater, d.jeeraWater ? "yes" : "no",
+      ...MEALS.flatMap((def) => [mealSummaryLine(def, d.meals[def.id]),
+        Math.round(perMeal[def.id].kcal), round(perMeal[def.id].protein, 1)]),
+      d.meals.lunch.sauteedVeg ? "yes" : "no", d.meals.lunch.rotis, d.meals.dinner.rotis,
+      d.steps, d.workout.types.join("; "), d.workout.runKm ?? "", d.workout.burpees,
+      d.calfRaises, d.eyeBlinking, d.supplements ? "yes" : "no", d.soakedNuts ? "yes" : "no",
+      d.neuroMints, d.nightDetox ? "yes" : "no", d.meditation ? "yes" : "no", d.yogaNidra ? "yes" : "no",
+      d.body.weightKg ?? "", d.body.waistCm ?? "", d.body.hipsCm ?? "", d.body.chestCm ?? "",
+      d.body.armsCm ?? "", d.body.thighsCm ?? "", d.mood ?? "",
+      Math.round(total.kcal), round(total.protein, 1), round(total.carbs, 1), round(total.fat, 1),
+      round(total.fibre, 1), round(total.iron, 1), Math.round(total.calcium), Math.round(total.vitC),
+      round(total.b12, 2), round(total.b6, 2), Math.round(total.caffeine), round(total.gl, 1),
+    ].map(q).join(",");
+  });
+  download("daily-accountability.csv", "\uFEFF" + [header.map(q).join(","), ...rows].join("\n"), "text/csv");
+}
+function aiPrompt() {
+  const d = day(); const { total } = dayNutrition(d);
+  return `Please analyse my day from my Daily Accountability tracker. Give: what went well, what was low, likely sugar/insulin peak times and which meals caused them, and 3-4 practical fixes using Indian foods. Note that glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar.\n\n${buildSummary()}\n\nMeal times: ${MEALS.map((m) => `${m.label} ${d.meals[m.id].time}`).join(", ")}\nEstimated totals: ${Math.round(total.kcal)} kcal, protein ${round(total.protein, 1)}g, carbs ${round(total.carbs, 1)}g, fat ${round(total.fat, 1)}g, fibre ${round(total.fibre, 1)}g, glycemic load ${round(total.gl, 1)}.`;
+}
+
+// ------------------------------------------------------------------ settings & events
+function fillSettingsForm() {
+  $("setCoachWhatsapp").value = settings.coachWhatsapp;
+  $("setCoachEmail").value = settings.coachEmail;
+  $("setStepsGoal").value = settings.goals.stepsGoal;
+  $("setHotWaterGoal").value = settings.goals.hotWaterGoal;
+  $("setBreaksGoal").value = settings.goals.breaksGoal;
+  $("setTargetWeight").value = settings.goals.targetWeightKg ?? "";
+  $("setReference").value = settings.goals.reference;
+}
+function readSettingsForm() {
+  settings = {
+    coachWhatsapp: $("setCoachWhatsapp").value.trim(),
+    coachEmail: $("setCoachEmail").value.trim(),
+    goals: {
+      stepsGoal: Math.max(0, +$("setStepsGoal").value || 5000),
+      hotWaterGoal: Math.max(0, +$("setHotWaterGoal").value || 2),
+      breaksGoal: Math.max(0, +$("setBreaksGoal").value || 10),
+      targetWeightKg: $("setTargetWeight").value === "" ? null : +$("setTargetWeight").value,
+      reference: $("setReference").value === "female" ? "female" : "male",
+    },
+  };
+}
+function bindStaticEvents() {
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
+      for (const name of ["checklist", "dashboard", "settings"])
+        $(`tab-${name}`).classList.toggle("hidden", name !== tab.dataset.tab);
+      if (tab.dataset.tab === "dashboard") renderDashboard();
+    };
+  });
+  $("prevDay").onclick = () => { selectedDate = addDays(selectedDate, -1); renderAll(); };
+  $("nextDay").onclick = () => {
+    if (selectedDate < todayKey()) { selectedDate = addDays(selectedDate, 1); renderAll(); }
+  };
+  $("todayBtn").onclick = () => { selectedDate = todayKey(); renderAll(); };
+  $("datePicker").onchange = (e) => {
+    if (e.target.value && e.target.value <= todayKey()) { selectedDate = e.target.value; renderAll(); }
+  };
+  $("demoBtn").onclick = enterDemo;
+  $("signOutBtn").onclick = async () => { await supabase?.auth.signOut(); };
+  $("magicLinkForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const email = $("emailInput").value.trim();
+    $("authMessage").textContent = "Sending sign-in link…";
+    const { error } = await supabase.auth.signInWithOtp({
+      email, options: { emailRedirectTo: location.origin + location.pathname },
+    });
+    $("authMessage").textContent = error ? error.message
+      : "Check your email for the sign-in link, then open it on this device.";
+  };
+  $("googleBtn").onclick = async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: location.origin + location.pathname },
+    });
+    if (error) $("authMessage").textContent = error.message;
+  };
+  $("saveSettingsBtn").onclick = async () => {
+    readSettingsForm();
+    try { await saveSettings(); $("settingsMessage").textContent = "Settings saved."; renderAll(); }
+    catch (e) { $("settingsMessage").textContent = `Could not save: ${e.message}`; }
+  };
+  $("whatsappBtn").onclick = () => {
+    readSettingsForm();
+    const digits = settings.coachWhatsapp.replace(/\D/g, "");
+    const number = digits.length === 10 ? `91${digits}` : digits;
+    const url = number
+      ? `https://wa.me/${number}?text=${encodeURIComponent(buildSummary())}`
+      : `https://wa.me/?text=${encodeURIComponent(buildSummary())}`;
+    window.open(url, "_blank", "noopener");
+  };
+  $("emailBtn").onclick = () => {
+    readSettingsForm();
+    const subject = encodeURIComponent(`Daily Accountability — ${prettyDate(selectedDate)}`);
+    const body = encodeURIComponent(`${buildSummary()}\n\n--- Weekly ---\n${weeklySummary()}`);
+    location.href = `mailto:${encodeURIComponent(settings.coachEmail)}?subject=${subject}&body=${body}`;
+  };
+  $("copySummaryBtn").onclick = async () => { await navigator.clipboard.writeText(buildSummary()); alert("Summary copied."); };
+  $("copyAiBtn").onclick = async () => { await navigator.clipboard.writeText(aiPrompt()); alert("Copied — paste it into any AI assistant."); };
+  $("csvBtn").onclick = csvExport;
+  $("backupBtn").onclick = () => download("daily-accountability-backup.json",
+    JSON.stringify({ version: 1, settings, entries: Object.fromEntries(entries) }, null, 2), "application/json");
+  $("importInput").onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const raw = JSON.parse(await file.text());
+      if (!raw || typeof raw !== "object" || typeof raw.entries !== "object") throw new Error("Not a tracker backup file.");
+      for (const [key, value] of Object.entries(raw.entries)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) entries.set(key, sanitizeDay(value));
+      }
+      if (raw.settings && typeof raw.settings === "object") {
+        settings = { ...structuredClone(DEFAULT_SETTINGS),
+          coachWhatsapp: String(raw.settings.coachWhatsapp ?? "").slice(0, 20),
+          coachEmail: String(raw.settings.coachEmail ?? "").slice(0, 120),
+          goals: { ...DEFAULT_SETTINGS.goals, ...(raw.settings.goals || {}) } };
+        fillSettingsForm(); await saveSettings();
+      }
+      if (demoMode) demoSave();
+      else for (const key of entries.keys()) { selectedDate = key; await saveDay(); }
+      selectedDate = todayKey(); renderAll();
+      alert("Backup imported.");
+    } catch (err) { alert(`Import failed: ${err.message}`); }
+    e.target.value = "";
+  };
+  $("clearDayBtn").onclick = async () => {
+    if (!confirm(`Clear ${prettyDate(selectedDate)}? Body measurements are kept.`)) return;
+    const body = day().body;
+    entries.set(selectedDate, { ...emptyDay(), body });
+    changed();
+  };
+  $("eraseAllBtn").onclick = async () => {
+    if (!confirm("Erase ALL your tracker entries and settings? This cannot be undone.")) return;
+    try {
+      if (demoMode) { localStorage.removeItem(DEMO_KEY); }
+      else {
+        const { error } = await supabase.from("daily_entries").delete().eq("user_id", user.id);
+        if (error) throw error;
+        await supabase.from("profiles").delete().eq("id", user.id);
+      }
+      entries = new Map(); settings = structuredClone(DEFAULT_SETTINGS);
+      fillSettingsForm(); renderAll(); alert("All tracker data erased.");
+    } catch (e) { alert(`Erase failed: ${e.message}`); }
+  };
+}
+
+init();
