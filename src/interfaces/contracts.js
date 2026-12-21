@@ -23,11 +23,19 @@
 // @typedef {Object} SummaryChannel   (buddy WhatsApp / email / copy / CSV / JSON)
 // @property {(key?:string,opts?:Object)=>string} buildSummary
 //   Measurements/weight included ONLY if settings.includeMeasurementsInSummary;
-//   run line ONLY if settings.includeRunsInSummary; route + meal photos NEVER.
+//   run line ONLY if settings.includeRunsInSummary; route, meal photos and
+//   blood work NEVER. Supplements appear only as a tick, never names/strengths.
+//
+// @typedef {Object} PhotoHost   (optional host hooks; Muse copies provide
+//   detection + dish learning, Claude/browser fall back to "What's the dish?")
+// @property {(file:File,mealId:string)=>Promise<Array<{name:string,servings:number}>|null>} [window.__trackerDetectDish]
+// @property {(correction:{entered:string,matched:string,date:string})=>void} [window.__trackerDishCorrection]
+//   Buddy photo share payload is { files: [annotatedImage] } ONLY — no text.
 //
 // @typedef {Object} AppState  (src/models/state.js - single mutable model)
 // @property {Object} settings @property {Map<string,Object>} entries
 // @property {Array<Object>} measurements @property {Array<Object>} runs
+// @property {Object} bloodWork  private reports; never in buddy summary
 // @property {string} selectedDate @property {string} analysisTab
 // @property {string|null} analysisMonth
 //
