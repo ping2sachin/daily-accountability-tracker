@@ -57,15 +57,23 @@ chat instead — the result must be the same.
    blank/default. No personal data, phone numbers or links baked in.
    **Meal photo flow (generic; AI detection is Muse-exclusive):** every
    meal card keeps the "📷 Snap / upload meal photo" button from the
-   reference code. In the Claude artifact (and plain browser) there is no
-   photo AI, so the flow is the **detection-fail path**: snap/upload a
-   photo, the app shows it and asks **"What's the dish?"**, the user
-   picks/types the dish, it is logged, the picture is annotated on a
-   canvas (labels, portions, nutrition caption on the image), and the
-   separate per-meal **Send picture to buddy** button shares **only that
-   annotated image — no caption or extra text** (Web Share API,
-   download-and-attach fallback), never as part of the daily summary.
-   The photo is kept in memory for the session only here. A dish missing
+   reference code, with **up to 6 photos per meal** in a thumbnail gallery
+   (each removable individually). In the Claude artifact (and plain
+   browser) there is no photo AI, so the flow is the **detection-fail
+   path** per photo: snap/upload one or several photos, the app shows each
+   and asks **"What's the dish?"**, the user picks/types the dish, it is
+   logged once (the same dish across photos of one meal is deduped;
+   air-fried veggies in any lunch photo auto-tick the mandatory veggies,
+   counted once), each picture is compressed and annotated on a canvas
+   (labels, portions, nutrition caption on the image), and each photo's
+   separate **Send picture to buddy** button shares **only that annotated
+   image — no caption or extra text** (Web Share API, download-and-attach
+   fallback), never as part of the daily summary. The compressed annotated
+   images are stored with the meal (`meal.photos[]`; legacy single-photo
+   data migrates into the list) in the user's own Claude/browser storage,
+   auto-delete after 7 days, and honour the Settings **"Auto-clear meal
+   photos at end of day"** toggle (default off) plus **"Clear today's
+   photos"** — logged dishes always stay. A dish missing
    from the database is added only as a **manual custom dish with
    user-entered values** — do not claim web research or auto-calculated
    nutrition for new dishes on this target (that learning loop is
@@ -173,7 +181,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    day.js                scoring.js                 analyse.js
    dishes.js (726)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
-   bloodwork.js          summary.js  (SummaryChannel)
+   bloodwork.js  photos.js (meal-photo list/migration/retention)          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
