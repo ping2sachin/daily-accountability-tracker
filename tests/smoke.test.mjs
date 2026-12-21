@@ -96,6 +96,44 @@ const lines = ctx.annotationLines(d.meals.lunch, "lunch", "Lunch");
 assert.ok(lines.some((l) => /Idli/.test(l)), "annotation labels the dish on the picture");
 assert.ok(lines.some((l) => /kcal/.test(l) && /rough estimate/.test(l)),
   "annotation carries nutrition caption on the picture");
+// --- Lunch photo: veggies auto-ticked, calories counted ONCE
+const pd = ctx.getDay("2026-12-22");
+assert.equal(pd.airFriedVeggies, false, "fresh day veggies unticked");
+const veggiesKcal = ctx.dishByName("Air fried vegetables").kcal;
+const idliKcal = ctx.dishByName("Idli").kcal;
+const photoResult = ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, pd.meals.lunch,
+  [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], pd);
+assert.equal(photoResult.added, 1, "lunch photo logs the main as a dish");
+assert.equal(photoResult.airFriedVeggiesTicked, true, "lunch photo auto-ticks veggies");
+assert.equal(pd.airFriedVeggies, true, "veggies ticked from photo");
+assert.deepEqual(pd.meals.lunch.dishes.map((x) => x.name), ["Idli"],
+  "veggies not also logged as a lunch dish (no double count)");
+assert.equal(ctx.lunchScore(pd), 1, "main + auto-ticked veggies = full lunch");
+assert.equal(ctx.dayNutrition(pd).perMeal.lunch.kcal, idliKcal + veggiesKcal,
+  "veggies calories counted exactly once in lunch total");
+assert.match(ctx.buildSummary("2026-12-22"), /Air fried veggies \(before lunch\) - had/,
+  "summary shows veggies had after lunch photo");
+// Manual tick + photo again: still once. Manually logged dish + tick: once.
+ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, pd.meals.lunch,
+  [{ name: "Air fried vegetables", servings: 1 }], pd);
+assert.equal(ctx.dayNutrition(pd).perMeal.lunch.kcal, idliKcal + veggiesKcal,
+  "re-photo/manual tick does not double-count veggies");
+const md = ctx.getDay("2026-12-24");
+md.airFriedVeggies = true;
+md.meals.lunch.dishes.push({ name: "Air fried vegetables", servings: 1 },
+                           { name: "Idli", servings: 1 });
+assert.equal(ctx.dayNutrition(md).perMeal.lunch.kcal, idliKcal + veggiesKcal,
+  "manual dish + manual tick counted once");
+const lunchLines = ctx.annotationLines(pd.meals.lunch, "lunch", "Lunch");
+assert.equal(lunchLines.filter((l) => /Air fried vegetables/.test(l)).length, 1,
+  "annotation shows veggies exactly once");
+// Other meal photos tick nothing beyond that meal.
+const bd = ctx.getDay("2026-12-23");
+ctx.applyPhotoDishes({ id: "breakfast", label: "Breakfast" }, bd.meals.breakfast,
+  [{ name: "Idli", servings: 1 }], bd);
+assert.equal(bd.airFriedVeggies, false, "breakfast photo does not tick veggies");
+assert.equal(bd.jeeraWater, false, "breakfast photo does not tick jeera water");
+assert.equal(bd.hotWater, 0, "breakfast photo does not tick hot water");
 ctx.learnDishCorrection("masala dosai", "Masala dosa");
 assert.equal(ctx.state.settings.dishCorrections.at(-1).matched, "Masala dosa",
   "dish-correction learning hook records locally");
