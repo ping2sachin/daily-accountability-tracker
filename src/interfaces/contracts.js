@@ -26,11 +26,25 @@
 //   run line ONLY if settings.includeRunsInSummary; route, meal photos and
 //   blood work NEVER. Supplements appear only as a tick, never names/strengths.
 //
+// @typedef {Object} MealPhoto  (src/models/photos.js; meal.photos[], max 6
+//   per meal, legacy meal.photo migrates into the list on load)
+// @property {string} id @property {string|null} createdAt  ISO timestamp
+// @property {string|null} dataUrl  compressed annotated JPEG (reference build)
+// @property {string|null} url      host/sandbox URL instead of dataUrl
+// @property {Array<{name:string,servings:number}>} dishes  dishes in THIS photo
+// @property {string[]} lines       annotation lines drawn on the image
+//   Auto-deleted after 7 days (sooner with autoClearMealPhotosDaily or
+//   "Clear today's photos"); never in summaries/exports; removing a photo
+//   never removes logged dishes. Same dish across photos of one meal is
+//   logged once (explicit servings confirmation sets the meal total).
+//
 // @typedef {Object} PhotoHost   (optional host hooks; Muse copies provide
 //   detection + dish learning, Claude/browser fall back to "What's the dish?")
-// @property {(file:File,mealId:string)=>Promise<Array<{name:string,servings:number}>|null>} [window.__trackerDetectDish]
+// @property {(file:File,mealId:string)=>Promise<Array<{name:string,servings:number,explicitServings?:boolean}>|null>} [window.__trackerDetectDish]
+//   Called once per photo; several photos per meal are processed in order.
 // @property {(correction:{entered:string,matched:string,date:string})=>void} [window.__trackerDishCorrection]
-//   Buddy photo share payload is { files: [annotatedImage] } ONLY — no text.
+//   Buddy photo share is per photo, on explicit tap only, payload
+//   { files: [annotatedImage] } ONLY — no text, never in the daily summary.
 //
 // @typedef {Object} AppState  (src/models/state.js - single mutable model)
 // @property {Object} settings @property {Map<string,Object>} entries
