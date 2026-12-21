@@ -1,10 +1,11 @@
 // Day model: empty/sanitised day entries. Depends on ctx.state + constants.
 import { MEALS } from "./constants.js";
 import { sanitizeSupplementLog } from "./supplements.js";
+import { migrateMealPhotos } from "./photos.js";
 export function createDayModel(ctx) {
   const { $, completion, dishByName } = ctx;
   function emptyMeal(def) {
-    return { chips: [], dishes: [], notes: "", time: def.defaultTime, rotis: 0, katoris: 0 };
+    return { chips: [], dishes: [], photos: [], notes: "", time: def.defaultTime, rotis: 0, katoris: 0 };
   }
   function emptyDay() {
     const meals = {}; for (const m of MEALS) meals[m.id] = emptyMeal(m);
@@ -57,6 +58,9 @@ export function createDayModel(ctx) {
         .filter((d) => d && dishByName(d.name))
         .map((d) => ({ name: dishByName(d.name).name,
                        servings: Math.max(0.5, Math.min(10, num(d.servings, 1))) })) : [];
+      // Multi-photo list; legacy single-photo shapes (meal.photo etc.)
+      // migrate into it here, so old entries load without data loss.
+      meal.photos = migrateMealPhotos(m);
       meal.notes = String(m.notes ?? "").slice(0, 500);
       meal.time = /^\d{2}:\d{2}$/.test(m.time) ? m.time : def.defaultTime;
       meal.rotis = num(m.rotis); meal.katoris = num(m.katoris);
