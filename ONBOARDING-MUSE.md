@@ -45,9 +45,14 @@ passwords in chat.
    - The full dish database from `src/models/dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
-   - **📷 Snap / upload meal photo on every meal card** per SPEC.md's
-     "Meal photo snap" section: snap with the camera or upload a photo for
-     that meal; Muse vision identifies dishes/portions, matches them to the
+   - **📷 Snap / upload meal photos on every meal card (up to 6 per meal,
+     thumbnail gallery, each removable individually)** per SPEC.md's
+     "Meal photo snap" section: snap with the camera or upload one or
+     several photos for that meal (detection/confirmation per photo, in
+     order; the same dish across photos of one meal logs once unless the
+     user explicitly confirms a different portion, which sets the meal
+     total; air-fried veggies in any lunch photo auto-tick the mandatory
+     veggies, counted exactly once); Muse vision identifies dishes/portions, matches them to the
      dish database (unmatched → suggested custom dishes), and shows the
      result for the user to **confirm/edit quantities before anything is
      saved**. Confirmed items log as ordinary meal dishes. Rough-estimate
@@ -58,21 +63,26 @@ passwords in chat.
      **annotated meal image** (dish labels, confirmed portions/servings and
      a compact rough-estimate nutrition caption), previewable by the user
      and regenerated if they edit dishes/quantities. Put a separate
-     **Send picture to buddy** button after each meal with a photo: only on
+     **Send picture to buddy** button on **each photo**: only on
      that explicit tap does it open the native share sheet / WhatsApp with
      that meal's annotated picture **only — no caption and no extra
      text/info beyond the annotated image itself** (share payload is the
      image file alone) — **separate from, and never part of, the daily
-     accountability summary**, and never auto-sent. The original + annotated photos are stored only in the
-     user's Muse sandbox attached to that meal/day, viewable and deletable
-     by the user, and **auto-deleted after 7 days** (weekly cleanup on app
-     open/sync; logged dishes/nutrition remain; deleting a photo keeps the
-     logged dishes; erase-all removes photos immediately). Add a Settings
+     accountability summary**, and never auto-sent. Photos are compressed
+     before storing (clear error if the meal already has 6, the file is
+     too large, or storage is full — never silently dropped); the original
+     + annotated photos are stored only in the user's Muse sandbox
+     attached to that meal/day as `meal.photos[]` (legacy single-photo
+     shapes migrate into the list on load), viewable and removable per
+     photo, and **auto-deleted after 7 days** (cleanup on app open/load;
+     logged dishes/nutrition remain; removing a photo keeps the logged
+     dishes; erase-all removes photos immediately). Add a Settings
      toggle **"Auto-clear meal photos at end of day"** (**default OFF**;
      7-day deletion stays the baseline): when on, previous days' original +
      annotated photos are deleted automatically on app open / when a new
-     day starts, and a **"Clear today's photos"** button deletes the
-     current day's photos on tap — logged dishes remain in both cases. The
+     day starts, and a **"Clear today's photos"** button in Settings
+     deletes the current day's photos on tap — logged dishes remain in
+     both cases. The
      **Dish-correction learning:** when the user corrects a wrongly
      detected dish, or enters a dish that is not in the database, Muse
      researches the dish on the web (ingredients, preparation, typical
@@ -170,15 +180,18 @@ passwords in chat.
      "uppittu" returns upma varieties; "air fried" finds air-fried veggies;
      add-your-own-dish saves and is searchable after reload.
    - **Snap-a-meal (Muse-exclusive):** every meal card has the 📷 Snap meal
-     button; snap/upload a test meal photo, check identified dishes are
-     matched to the dish database with portions, edit a quantity, confirm,
-     and see the items logged in that meal (scoring/nutrition move).
+     button; snap/upload two test meal photos for one meal (gallery shows
+     both, max 6), check identified dishes are matched to the dish
+     database with portions, edit a quantity, confirm, and see the items
+     logged once in that meal even if the same dish appears in both photos
+     (scoring/nutrition move once; air-fried veggies in a lunch photo
+     auto-tick and count once).
      Cancelling the review saves nothing. Check the annotated image shows
      dish labels, portions and rough-estimate nutrition, and regenerates
-     after an edit. The photo is viewable on the meal, deletable without
+     after an edit. Each photo is viewable in the meal gallery, removable individually without
      removing the logged dishes, absent from the daily WhatsApp/email
      summary preview, and gone after erase-all. Verify the separate
-     per-meal **Send picture to buddy** button shares only that meal's
+     per-photo **Send picture to buddy** button shares only that photo's
      annotated picture via native share/WhatsApp on explicit tap (never
      auto-sends, never attaches to the daily summary), and that a photo
      older than 7 days is auto-deleted while its logged dishes remain.
@@ -224,9 +237,10 @@ passwords in chat.
      reflects a tick made in the full tracker.
    - No personal data anywhere in the built copy.
 8. **Hand over** with a short tour: how to tick a day, **📷 Snap meal**
-   (Muse-exclusive — snap/upload a meal photo, confirm the identified
-   dishes/quantities, preview the annotated meal image, use the separate
-   per-meal **Send picture to buddy** button only if they want that picture
+   (Muse-exclusive — snap/upload up to 6 meal photos per meal, confirm the
+   identified dishes/quantities per photo, preview each annotated image in
+   the gallery, use that photo's separate **Send picture to buddy** button
+   only if they want that picture
    shared, note photos auto-delete after 7 days while logged dishes
    stay, and point out the optional **"Auto-clear meal photos at end of
    day"** toggle plus **"Clear today's photos"** button if they want
@@ -291,7 +305,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    day.js                scoring.js                 analyse.js
    dishes.js (726)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
-   bloodwork.js          summary.js  (SummaryChannel)
+   bloodwork.js  photos.js (meal-photo list/migration/retention)          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
