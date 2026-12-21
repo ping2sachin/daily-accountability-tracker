@@ -28,7 +28,12 @@ Pointer file for any coding agent opening this repository.
   reference code together.
 - Nutrition/glycemic figures are rough estimates — always labelled, never
   medical advice. Unknown micros are gaps (partial "≥" totals), never
-  invented. Buddy photo share = annotated image only, no extra text.
+  invented. Buddy photo share = annotated image only, no extra text,
+  per photo on explicit tap, never in the daily summary. Meal photos:
+  `meal.photos[]` (max 6/meal, `src/models/photos.js`; legacy single-photo
+  shapes migrate on load), compressed before storing, same dish across
+  photos of one meal counted once, 7-day auto-delete + optional
+  end-of-day auto-clear.
   Blood work and supplement names/strengths never enter buddy summaries.
 - Tests: `node tests/smoke.test.mjs`. Single-file Claude build:
   `python3 tools/build-claude-artifact.py` (output in `dist/`, gitignored).
