@@ -15,23 +15,22 @@ login, no API keys.
 > instructions. My data must stay private to my Claude account.
 
 If Claude cannot fetch the repo directly, the user can upload/paste the repo
-files (`index.html`, `styles.css`, `app.js`, `run.js`, `body.js`,
-`dishes.js`, `SPEC.md`) into the
+files (`index.html`, `styles.css`, `app.js`, `src/**`, `SPEC.md`) into the
 chat instead — the result must be the same.
 
 ## Steps for Claude
 
 1. **Read the repo:** `README.md`, `SPEC.md`, this file, and the reference
-   implementation `index.html`, `styles.css`, `app.js`, `run.js`, `body.js`,
-`dishes.js`. SPEC.md
+   implementation `index.html`, `styles.css`, `app.js`, `src/**`. SPEC.md
    is authoritative for behaviour; the code is the reference for layout,
    scoring, dish data and summary formats.
 2. **Build one self-contained artifact.** Either:
    - run `python3 tools/build-claude-artifact.py` in the repo and use the
      generated `dist/claude-artifact.html` (CSS, dish database and app JS
      inlined, no external local references), or
-   - inline `styles.css`, `dishes.js`, `run.js`, `body.js` (strip `export`
-     keywords) and `app.js` (strip its module imports) into `index.html`
+   - bundle the `src/` MVC modules in dependency order (strip imports/exports)
+     and inline with `styles.css` into `index.html` - or just run
+     `python3 tools/build-claude-artifact.py`
      yourself, keeping the
      code otherwise unchanged.
    Do not add CDNs, frameworks, backends or login. The reference code already
@@ -147,3 +146,49 @@ chat instead — the result must be the same.
   Muse target.
 - Nutrition/glycemic figures are rough estimates — label them, never present
   them as medical advice or measured insulin/blood sugar.
+
+## Architecture (modular MVC)
+
+No-build static ES modules. `app.js` is a thin entry; all code lives under
+`src/` in Model-View-Controller layers with interface contracts. The Claude
+single-file artifact is bundled from the same modules by
+`tools/build-claude-artifact.py` (dependency-order concatenation).
+
+```
+index.html ──> app.js ──> src/main.js  (composition root: wires ctx, init)
+                              │
+        ┌─────────────────────┼──────────────────────────┐
+   src/models/           src/services/              src/views/
+   constants.js          utils.js                   today.js
+   state.js  (AppState)  dish-repository.js         dashboard.js
+   day.js                scoring.js                 analyse.js
+   dishes.js (726)       nutrition.js
+                         storage.js  (StorageAdapter)
+                         summary.js  (SummaryChannel)
+                         health.js   (HealthProvider hooks)
+        src/controllers/            src/interfaces/
+        settings.js                 contracts.js (JSDoc typedefs +
+        run.js   (GPS runs)           runtime shape checks)
+        body.js  (measurements)
+```
+
+Rules:
+- **Models** hold data + sanitisation only; no DOM, no storage.
+- **Services** compute (scoring, nutrition, summaries) or adapt platforms
+  (storage, health) behind the interfaces in `src/interfaces/contracts.js`:
+  `StorageAdapter`, `DishRepository`, `HealthProvider`, `SummaryChannel`.
+- **Views** render from `ctx.state`; **controllers** bind events and mutate
+  state, then call `changed()` (render + save).
+- Cross-module calls go through the `ctx` dependency bag built in
+  `src/main.js` (late-bound), so layers never import each other in cycles.
+  Direct imports are only for constants, models and contracts.
+- Adding a feature: model fields in `src/models/`, logic in a service,
+  rendering in a view, event wiring in a controller, register the factory
+  in `src/main.js`, add it to `MODULES` in the build script, extend
+  `tests/smoke.test.mjs`, and update SPEC.md in the same change.
+- Adding a platform: implement the relevant interface (e.g. a new
+  `StorageAdapter`) and select it in the composition root; no view or
+  controller changes.
+- Privacy invariants live in services: buddy summaries include
+  measurements/runs only with their opt-in checkboxes (default off);
+  meal photos and GPS route never enter summaries.
