@@ -9,10 +9,10 @@ export function createState(today) {
     entries: new Map(),        // "YYYY-MM-DD" -> day data object
     measurements: [],          // weekly body entries, sorted by date
     runs: [],                  // finished runs (GPS/manual), sorted by startedAt
-    bloodWork: emptyBloodWork(), // private blood-work reports; never in buddy summary
+    bloodWork: emptyBloodWork(), // private lab reports (Lab tab); never in buddy summary
     selectedDate: today,
     saveTimer: null,
-    analysisTab: "day",        // "day" | "week" | "month" | "body" | "run" | "blood"
+    analysisTab: "day",        // "day" | "week" | "month" | "body" | "run" (Lab is top-level)
     analysisMonth: null,       // "YYYY-MM", defaults to selected day's month
   };
 }
