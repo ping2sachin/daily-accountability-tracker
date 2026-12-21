@@ -1,5 +1,5 @@
 // DishRepository implementation: built-in + custom dishes, alias-aware search.
-import { DISHES, DISH_BY_NAME } from "../models/dishes.js";
+import { DISHES, DISH_BY_NAME, MICRO_KEYS } from "../models/dishes.js";
 export function createDishRepository(ctx) {
   const { $, persist, storage } = ctx;
   // User-created dishes live in settings.customDishes and persist through the
@@ -20,6 +20,13 @@ export function createDishRepository(ctx) {
         category: ["veg","dal","grain","dairy","egg","meat","fruit","nut","snack","sweet","drink"]
           .includes(d.category) ? d.category : "veg",
         aliases: "custom my dish", custom: true,
+        // Optional known micros; absent fields stay unknown (gap), not guessed.
+        ...(d.micros && typeof d.micros === "object"
+          ? { micros: Object.fromEntries(MICRO_KEYS
+              .filter((k) => d.micros[k] != null && Number.isFinite(+d.micros[k]))
+              .map((k) => [k, num(d.micros[k], 100000)])) }
+          : {}),
+        ...(d.sourceNote ? { sourceNote: String(d.sourceNote).slice(0, 300) } : {}),
       });
     }
     return out;
