@@ -129,14 +129,19 @@ person's copy is independent, which is exactly what keeps the data private.
   estimated sugar/insulin (glycemic-load) curve, and an
   **Analyse with Muse** per period (native analysis in your Muse copy;
   Analyse with Claude in the Claude artifact — no copy-paste).
-- **Blood work (Analyse → Blood, private):** the app asks if you have had
-  recent blood work; add a report by manual marker entry (vitamin D, B12,
-  ferritin/iron, calcium, HbA1c, lipids, TSH, magnesium, zinc) with an
-  optional report photo/PDF, see latest markers, a next-test due date
-  (every 3/6/12 months, configurable) with a nudge when due, and a
-  suggested next panel based on flagged markers and the supplements you
-  log. Private to you — **never sent to your buddy** — and record-keeping
-  only, not diagnosis: discuss results with your doctor.
+- **Lab reports (dedicated Lab tab, private):** a dashboard for your lab
+  reports — overview (latest report, markers recorded, flagged count, next
+  test due), a marker dashboard (latest value, unit, the range commonly
+  printed on lab reports, out-of-range flags, trend across reports with
+  delta vs the previous value), supplements you log lined up against their
+  related markers, and a suggested next panel. Add a report by manual
+  marker entry (vitamin D, B12, ferritin/iron, calcium, HbA1c, lipids,
+  TSH, magnesium, zinc) with an optional report photo/PDF; next-test due
+  every 3/6/12 months (configurable) with a Today nudge when due; full
+  history with delete. Private to you — **never sent to your buddy**, not
+  in summaries, CSV or AI prompts — and record-keeping only, not
+  diagnosis: your lab's own reference range wins, discuss results with
+  your doctor.
 - **Muse milestone notifications (Muse only):** your Muse can nudge you at
   the right moments — morning start, pre-lunch air-fried veggies, evening
   steps check, night wrap-up, weekly/monthly analysis — only when relevant,
@@ -236,7 +241,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
         photo.js  (multi-photo gallery, annotate/share, detection-fail flow)
-        bloodwork.js  (Analyse → Blood)
+        bloodwork.js  (Lab dashboard tab)
 ```
 
 Rules:
