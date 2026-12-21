@@ -14,8 +14,13 @@ without changing the user-visible rules.
 
 - No backend, no third-party database, no login, no API keys, no analytics.
 - All private data — daily entries, body measurements, buddy WhatsApp number
-  and email, goals, custom dishes — is stored only in the individual user's
-  own Claude account, Muse sandbox, or browser.
+  and email, goals, custom dishes, supplement names/strengths/log, dish
+  corrections and **blood-work reports** — is stored only in the individual
+  user's own Claude account, Muse sandbox, or browser. **Blood work is
+  never included in the buddy summary, photo shares or any message to the
+  buddy** (it is in the user's own JSON backup only). Supplement names and
+  strengths likewise stay private: the buddy summary shows only a
+  supplements tick.
 - No personal data or personal defaults are baked into code or shared
   copies. Buddy details and goals start blank/default for every new user.
 - Data leaves the sandbox only when the user explicitly sends a summary
@@ -87,6 +92,9 @@ Skipped optional items read "(optional)" in summaries, not ❌.
   0.17 g protein, 1.37 g carbs, 0.04 g fat, 40 mg caffeine, 0.7 mg B6,
   2.2 mcg B12). Counted in dashboard totals and CSV; **never** in
   WhatsApp/email summaries or AI-analysis text. Show a follow-the-label note.
+- **Supplements:** daily checklist (see *Supplements* below) — tick what was
+  taken, with servings; nutrients count into Analyse totals labelled by
+  source (food vs supplement). Optional, never affects the percentage.
 - **Body:** weekly weight + tape measurements — see *Body measurements*
   below. Today shows the latest entry and a Sunday prompt. Mood: four
   faces, optional, not carried forward.
@@ -120,11 +128,17 @@ lunch, akki at dinner, wheat elsewhere; katoris count as coconut chutney).
 Air-fried veggies ticked counts one serving of "Air fried vegetables" in
 lunch nutrition, without double-counting if that dish is also logged manually.
 
-## Meal photo snap (Muse-exclusive)
+## Meal photo snap
 
-**📷 Snap meal** is a **Muse-exclusive** feature. Every meal card
-(Breakfast, Midday snack, Lunch, Evening snack, Dinner) shows a
-"📷 Snap meal · Muse exclusive" button. What it does depends on the target:
+> AI dish detection is Muse-exclusive; the photo,
+> annotation and buddy-share flow itself is generic (reference/Claude/browser
+> builds ask "What's the dish?" instead). **The annotated picture is the
+> whole message:** sharing to the buddy sends ONLY the annotated image —
+> no caption, no extra text or info beyond what is written on the picture.
+
+Every meal card (Breakfast, Midday snack, Lunch, Evening snack, Dinner)
+shows a "📷 Snap / upload meal photo" button. What it does depends on the
+target:
 
 - **Muse copy (the real feature):** tapping it lets the user snap a photo
   with the phone camera or upload an existing photo for that meal. Muse's
@@ -137,9 +151,16 @@ lunch nutrition, without double-counting if that dish is also logged manually.
   treat them exactly like manually logged food. Identified dishes, portions
   and all nutrition/glycemic figures are **rough estimates**, labelled as
   such; low-confidence identifications are flagged for the user to check
-  rather than silently logged. If identification fails (blurry photo, no
-  food recognised, vision unavailable), say so plainly and fall back to
-  dish search / quick chips — never invent dishes. After confirmation, Muse
+  rather than silently logged. **Detection-fail flow (all targets):** if
+  identification fails or is unavailable (blurry photo, no food recognised,
+  vision unavailable, or the Claude/browser build), show the photo and
+  prompt **"What's the dish?"** — the user types/picks the dish (search
+  suggestions; an unknown dish goes through add-your-own-dish), then the
+  dish is logged and the picture is annotated exactly as after a successful
+  detection. Never invent dishes. Every correction/entry fires the
+  **dish-correction learning hook** (`settings.dishCorrections` locally;
+  `window.__trackerDishCorrection` host hook in Muse) so the personal dish
+  database learns from it. After confirmation, Muse
   also creates a nicely **annotated meal image**: the photo with clear dish
   labels, confirmed portions/servings and a compact nutrition caption
   (estimated kcal/protein/carbs/fat/fibre/glycemic load, labelled as rough
@@ -148,8 +169,9 @@ lunch nutrition, without double-counting if that dish is also logged manually.
   the annotation), and choose whether to share the annotated image or the
   original photo. Each meal with a photo also gets its own separate
   **Send picture to buddy** button after that meal. Tapping it opens the
-  native share sheet / WhatsApp with that meal's annotated picture (original
-  only if the user chooses it) and an optional short caption. This is
+  native share sheet / WhatsApp with that meal's annotated picture ONLY —
+  **no caption and no extra text/info beyond the annotated image itself**
+  (the share payload is `{ files: [annotatedImage] }`, nothing else). This is
   **separate from the daily accountability summary**: it sends just that
   meal picture, only on that explicit tap, never automatically, and never
   as part of the daily WhatsApp/email summary.
@@ -175,18 +197,15 @@ lunch nutrition, without double-counting if that dish is also logged manually.
   shared GitHub repo or anyone else's copy — contributing a dish upstream
   is a separate, explicit user choice.
 - **Claude artifact / plain browser (reference implementation):** photo AI
-  is **not** implemented. The button is an explanatory placeholder only:
-  tapping it explains that snap-a-meal, meal annotation and the per-meal
-  **Send picture to buddy** button are exclusive to Muse, that opening
-  their Muse copy lets them snap/upload a photo, auto-log after confirming,
-  preview the annotated meal image and optionally send that picture
-  separately to their buddy, and that in this copy the meal is logged with
-  search or quick chips. No camera capture, upload, image analysis,
-  annotation or picture-sending is offered there, and there is no
-  dish-correction learning either: a dish missing from the database is
-  added only as a manual custom dish with values the user types in
-  themselves — no web research or auto-calculated nutrition is claimed
-  on this target.
+  detection is **not** implemented there, but the rest of the flow is real:
+  snap/upload a photo, the app shows it and asks **"What's the dish?"**,
+  the user picks/types the dish (unknown dishes are added manually with
+  their own values — no web research or auto-calculated nutrition is
+  claimed on this target), the dish is logged, the picture is annotated on
+  a canvas (dish labels, portions, nutrition caption on the image), and
+  **Send picture to buddy** shares only that annotated image via the Web
+  Share API (download-and-attach fallback) with no extra text. The photo
+  itself is kept in memory for the session only on this target.
 
 Photo handling and retention (Muse): the original photo and its annotated
 version are stored only in the user's own Muse sandbox, attached to that
@@ -225,9 +244,17 @@ salads/soups, beverages, millets/health foods, protein foods.
 
 Each dish: name, typical serving, kcal, protein g, carbs g, fat g, fibre g,
 glycemic load, category (veg, dal, grain, dairy, egg, meat, fruit, nut,
-snack, sweet, drink), optional aliases. Micros (iron, calcium, vitamin C,
-B12, B6, caffeine) are estimated per category, with named caffeine values for
-coffee/tea drinks. All values are rough typical-serving estimates.
+snack, sweet, drink), optional aliases, and an optional per-dish `micros`
+object. Micros — iron, calcium, vitamin C, B12, B6, caffeine, **vitamin D
+(IU), vitamin K2 (mcg), magnesium, zinc, potassium, sodium, folate,
+vitamin A, vitamin E, EPA, DHA, collagen** — are estimated per category
+(with named overrides where a category guess would mislead, e.g. ragi
+calcium, salmon EPA/DHA/vitamin D, coffee/tea caffeine). A micro that is
+**unknown** for a category/dish (e.g. vitamin D or EPA/DHA in a generic
+meat/fish dish; any field missing from a custom dish's `micros`) contributes
+0 and is flagged in `_unknown`: totals are then shown as partial estimates
+("≥ value", gap noted) — missing values are never invented. All values are
+rough typical-serving estimates.
 
 Search: accent-insensitive, partial-word, alias- and synonym-aware
 (upma ↔ uppittu ↔ poha/avalakki, cheela ↔ chilla, roti ↔ rotti, badam ↔
@@ -249,10 +276,10 @@ and calculated by Muse and added here automatically with a source note
 Claude/browser target custom dishes are manual-only, with user-entered
 values.
 
-## Analyse (Day / Week / Month / Body tabs)
+## Analyse (Day / Week / Month / Body / Run / Blood tabs)
 
 The Analyse tab (bottom bar: Today / Analyse / Send / Settings) has a
-segmented **Day | Week | Month | Body | Run** control. All figures are rough food-based
+segmented **Day | Week | Month | Body | Run | Blood** control. All figures are rough food-based
 estimates, labelled as such, never medical advice. Averages count only days
 with logged food (kcal > 0); completion averages count days with an entry.
 Unlogged days are shown as gaps, never invented. Every tab has an **Analyse with Muse** button for that period (Analyse
@@ -260,21 +287,33 @@ with Claude on the Claude target — see *Analyse with Muse / Claude* below)
 and a graceful empty state when there is little or no data. Copy-paste is
 only a secondary fallback, never the primary flow.
 
-References — average Indian man: 2100 kcal, 60 g protein, 300 g carbs,
+References (RDA-ish, ICMR-style rounded, labelled estimates — not personal
+targets) — average Indian man: 2100 kcal, 60 g protein, 300 g carbs,
 65 g fat, 30 g fibre, 19 mg iron, 1000 mg calcium, 80 mg vit C, 2.2 mcg
-B12, 1.9 mg B6, 400 mg caffeine, GL guide ~100/day. Average Indian woman:
-1700 kcal, 55 g protein, 240 g carbs, 55 g fat, 25 g fibre, 29 mg iron,
-1000 mg calcium, 65 mg vit C, 2.2 mcg B12, 1.9 mg B6, 400 mg caffeine,
-GL guide ~80/day. Per-meal glycemic-load rating: low < 10, medium < 20,
+B12, 1.9 mg B6, 600 IU vitamin D, 55 mcg vitamin K2 (vitamin K reference,
+approximate), 340 mg magnesium, 17 mg zinc, 3500 mg potassium, 2000 mg
+sodium (limit, inverted), 300 mcg folate, 1000 mcg vitamin A, 15 mg
+vitamin E, 250 mg EPA+DHA guide, 400 mg caffeine, GL guide ~100/day.
+Average Indian woman: 1700 kcal, 55 g protein, 240 g carbs, 55 g fat,
+25 g fibre, 29 mg iron, 1000 mg calcium, 65 mg vit C, 2.2 mcg B12,
+1.9 mg B6, 600 IU vitamin D, 55 mcg K2, 310 mg magnesium, 13 mg zinc,
+3500 mg potassium, 2000 mg sodium, 300 mcg folate, 840 mcg vitamin A,
+15 mg vitamin E, 250 mg EPA+DHA, 400 mg caffeine, GL guide ~80/day.
+Collagen has no daily reference; grams are shown and counted in protein. Per-meal glycemic-load rating: low < 10, medium < 20,
 high ≥ 20 (scaled by reference limit ÷ 100).
 
 - **Day** (selected day): stat cards (goals %, kcal, protein, glycemic
   load); deterministic insights — went well / low or missed / tips for
   tomorrow (air-fried veggies gate, protein/fibre vs reference, high-GL
-  meals, steps, missed required items); day-vs-reference bars (calories,
-  protein, carbs, fat, fibre, iron, calcium, vitamin C, B12, B6, caffeine
-  inverted) with macro split; per-meal table (kcal, protein, carbs, fat,
-  fibre, GL) and micros-per-meal table, both with day totals; estimated
+  meals, steps, missed required items); day-vs-reference bars in three
+  groups — **Macros** (calories, protein, carbs, fat, fibre), **Vitamins**
+  (D, K2, C, B12, B6, folate, A, E) and **Minerals & other** (iron,
+  calcium, magnesium, zinc, potassium, sodium inverted, omega-3 EPA+DHA,
+  caffeine inverted) — each bar labelled with its **food vs supplement**
+  source split and "≥" when some foods have unknown values, with macro
+  split; per-meal table (kcal, protein, carbs, fat, fibre, GL) and
+  micros-per-meal table (iron, calcium, magnesium, zinc, vit C, vit D,
+  B12), both with day totals; estimated
   sugar/insulin curve 06:00–24:00, each meal peaking ~50 minutes after its
   time, height from meal glycemic load, labelled a food-based estimate.
 - **Week** (7 days ending on the selected day): week score and streak,
@@ -299,8 +338,60 @@ high ≥ 20 (scaled by reference limit ÷ 100).
   weekly distance and pace trend, manual entry.
 - **Supplement ideas (food first)** on Week and Month: needs ≥ 3 days with
   logged food in the period; lists nutrients averaging under 75% of
-  reference with food tips and "discuss with your doctor" framing,
-  iron-testing caution, vitamin D/omega-3 note. No doses.
+  reference with food tips and "discuss with your doctor" framing and an
+  iron-testing caution. Vitamin D/K2/EPA/DHA estimates are partial and
+  include logged supplements. No doses.
+- **Blood** (private blood work): see *Blood work* below.
+
+## Supplements
+
+Built-in catalogue (`src/models/supplements.js`) with **typical label
+strengths** (not dose recommendations): vitamin D3 (2000 IU), vitamin K2
+MK-7 (100 mcg), D3+K2 combined, vitamin C (500 mg), collagen peptides
+(10 g), omega-3 (600 mg EPA+DHA = 360 EPA + 240 DHA), magnesium (250 mg
+elemental), vitamin B12 (1000 mcg), iron (30 mg elemental), calcium
+(500 mg elemental), zinc (15 mg elemental), multivitamin (1 tablet,
+typical broad label), whey/protein powder (24 g protein). Strengths are
+**editable per user** in Settings (`settings.supplementStrengths`;
+nutrients scale proportionally), and users can **add custom supplements**
+(name, strength, unit, main nutrient counted; `settings.customSupplements`,
+deletable). The Today **daily supplement checklist** logs servings per day
+(`day.supplementLog: [{id, name, qty}]`, 0.5 steps; the legacy
+`day.supplements` tick is derived). Supplement nutrients **count into the
+same macro/micro day totals** as food (collagen/whey into protein, omega-3
+into EPA/DHA and fat, etc.), always **labelled by source** in Analyse
+("food X + supplements Y"). A deleted custom supplement's past log entries
+stay readable by name but contribute no nutrients (unknown, not invented).
+Supplement names/strengths never go to the buddy — the summary shows only
+the tick. Follow-the-label / discuss-with-your-doctor framing throughout.
+
+## Blood work (private)
+
+Generic, private record-keeping — **never sent to the buddy**, never in
+summaries or photo shares, no diagnosis. The app asks **"Have you had
+recent blood work?"** (Today nudge card when nothing is recorded or the
+next test is due/overdue; snoozable 30 days) and Analyse → **Blood** holds:
+
+- **Add a report:** date, optional **photo/PDF upload placeholder** (the
+  reference/Claude/browser build keeps only the file name and asks for
+  manual values; a Muse copy may read the report in the user's sandbox and
+  prefill values for confirmation — the file never leaves the sandbox),
+  and **manual marker entry**: vitamin D (25-OH), B12, ferritin, serum
+  iron, calcium, HbA1c, total/LDL/HDL cholesterol, triglycerides, TSH,
+  magnesium, zinc — each with its usual unit. Reports are stored dated
+  (`state.bloodWork.reports`), sanitized on load/import, deletable, and
+  included in the user's own JSON backup / erase-all.
+- **Latest markers** across reports, with values outside the range
+  commonly printed on lab reports flagged only as "low/high vs common lab
+  range — discuss with your doctor" (the user's own lab range wins).
+- **Next-test due:** latest report date + a configurable interval
+  (**3, 6 or 12 months**, default 6); status ok / due-soon (within a
+  month) / overdue drives the Today nudge.
+- **Suggested next panel:** rechecks for flagged markers, markers tied to
+  supplements the user actually logs (e.g. D3 → vitamin D + calcium,
+  iron → ferritin/CBC, omega-3 → lipid profile), or a common baseline
+  panel when nothing is recorded — framed as a starting point to discuss
+  with a doctor, never as a prescription or diagnosis.
 
 ## Body measurements (weekly, visual)
 
@@ -453,11 +544,12 @@ Sunday measurements prompt card, streak display). The setting is stored but only
 hot water `x/goal glasses` + mark; jeera water; breakfast; midday snack
 (optional); **air-fried veggies line** (`had ✅` / `not had ❌`) immediately
 before lunch; lunch; evening snack (optional); dinner; workout (optional);
-calf raises and eye-blinking `x/target times`; supplements; steps; soaked
+calf raises and eye-blinking `x/target times`; supplements (tick only —
+names/strengths are private); steps; soaked
 nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
 no measurement values at all); run distance/time/pace **only if the
-separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (Muse-exclusive snap/annotated photos are shared only via the separate per-meal **Send picture to buddy** button on explicit tap, never in this daily summary); final line
+separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (annotated photos are shared only via the separate per-meal **Send picture to buddy** button on explicit tap — image only, no extra text — never in this daily summary); **blood work never**; final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the buddy email
@@ -487,14 +579,17 @@ the rough-estimate caveat.
 completion %, items done, hot water, jeera, per-meal text/kcal/protein,
 air-fried veggies, sautéed vegetables, rotis (lunch/dinner), steps, workout,
 running km, burpees, run distance/time/pace/avg HR, calf/eye rounds, supplements, soaked nuts, neuro mints,
-night detox, meditation, yoga nidra, body measurements, mood, and day totals
+night detox, meditation, yoga nidra, body measurements, mood, day totals
 (kcal, protein, carbs, fat, fibre, iron, calcium, vit C, B12, B6, caffeine,
-estimated glycemic load).
+estimated glycemic load), supplements taken (names × servings — the user's
+own export), and micro totals (vitamin D IU, K2 mcg, magnesium, zinc,
+potassium, sodium, folate, vitamin A, vitamin E, EPA, DHA, collagen).
+Blood work is not in the CSV; it travels only in the JSON backup.
 
-**JSON backup:** `{ version, settings, entries, measurements, runs }` export/import. Import
+**JSON backup:** `{ version: 4, settings, entries, measurements, runs, bloodWork }` export/import (older versions still import). Import
 sanitizes everything (settings first so custom dishes resolve), never trusts
 raw JSON, and merges by date. **Clear day** keeps body measurements and runs.
-**Erase all** deletes entries and settings after confirmation.
+**Erase all** deletes entries, settings, measurements, runs and blood work after confirmation.
 
 ## Settings
 
@@ -507,7 +602,8 @@ deleted automatically on app open/new day, plus a "Clear today's photos"
 button; 7-day deletion remains the baseline; logged dishes always remain)**,
 steps goal (default 5,000), hot
 water goal (default 2 glasses), work-hour breaks target (default 10), target
-weight, nutrient reference (average Indian man/woman), custom-dish list with
+weight, nutrient reference (average Indian man/woman), **supplement
+strengths (editable) + add-your-own-supplement**, custom-dish list with
 delete, data erase. All settings start blank/default for every new user and
 persist through the platform storage adapter. The buddy contact keys are
 `buddyWhatsapp` / `buddyEmail`; loaders must also accept the legacy
@@ -518,7 +614,7 @@ old backups keep working.
 
 The app code is platform-neutral except for one adapter with async
 `get(key)`, `set(key, value)`, `delete(key)` over string values, storing one
-JSON blob (`{ version, settings, entries }`) under a single key:
+JSON blob (`{ version: 4, settings, entries, measurements, runs, bloodWork }`) under a single key:
 
 1. **Claude:** `window.storage` with `shared=false` (private per user).
 2. **Muse:** the space's sandbox database (fullstack) — same blob shape or
@@ -553,14 +649,16 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    constants.js          utils.js                   today.js
    state.js  (AppState)  dish-repository.js         dashboard.js
    day.js                scoring.js                 analyse.js
-   dishes.js (726)       nutrition.js
-                         storage.js  (StorageAdapter)
-                         summary.js  (SummaryChannel)
+   dishes.js (726)       nutrition.js (food vs supplement split)
+   supplements.js        storage.js  (StorageAdapter)
+   bloodwork.js          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
+        photo.js  (meal photo annotate/share, detection-fail flow)
+        bloodwork.js  (Analyse → Blood)
 ```
 
 Rules:
@@ -582,7 +680,9 @@ Rules:
   controller changes.
 - Privacy invariants live in services: buddy summaries include
   measurements/runs only with their opt-in checkboxes (default off);
-  meal photos and GPS route never enter summaries.
+  meal photos, GPS route, blood work and supplement names/strengths never
+  enter summaries; the buddy photo share payload is the annotated image
+  only, with no text.
 
 ## Contextual Apple Health sync (2026-12-21)
 Sync is per-metric and on-demand only - never bulk. Steps card syncs
