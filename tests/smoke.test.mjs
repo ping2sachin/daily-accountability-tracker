@@ -124,6 +124,24 @@ md.meals.lunch.dishes.push({ name: "Air fried vegetables", servings: 1 },
                            { name: "Idli", servings: 1 });
 assert.equal(ctx.dayNutrition(md).perMeal.lunch.kcal, idliKcal + veggiesKcal,
   "manual dish + manual tick counted once");
+// Idempotent both orders: manual tick -> photo, and photo -> manual tick.
+const od = ctx.getDay("2026-12-25");
+od.airFriedVeggies = true; // manual tick first
+ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, od.meals.lunch,
+  [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], od);
+assert.equal(od.airFriedVeggies, true, "manual tick then photo: tick stays true");
+assert.deepEqual(od.meals.lunch.dishes.map((x) => x.name), ["Idli"],
+  "manual tick then photo: no duplicate veggies meal entry");
+assert.equal(ctx.dayNutrition(od).perMeal.lunch.kcal, idliKcal + veggiesKcal,
+  "manual tick then photo: counted once");
+const od2 = ctx.getDay("2026-12-26");
+ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, od2.meals.lunch,
+  [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], od2);
+od2.airFriedVeggies = true; // manual tick after photo auto-tick
+assert.equal(ctx.dayNutrition(od2).perMeal.lunch.kcal, idliKcal + veggiesKcal,
+  "photo then manual tick: counted once");
+assert.deepEqual(od2.meals.lunch.dishes.map((x) => x.name), ["Idli"],
+  "photo then manual tick: no duplicate veggies meal entry");
 const lunchLines = ctx.annotationLines(pd.meals.lunch, "lunch", "Lunch");
 assert.equal(lunchLines.filter((l) => /Air fried vegetables/.test(l)).length, 1,
   "annotation shows veggies exactly once");
