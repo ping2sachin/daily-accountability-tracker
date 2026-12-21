@@ -1,4 +1,5 @@
-// Blood-work model (generic): manual marker entry, next-test due dates and a
+// Blood-work model (generic) for the top-level Lab reports dashboard:
+// manual marker entry, reference ranges, trends, next-test due dates and a
 // suggested next panel. PRIVATE health data: stored only in the user's own
 // sandbox/browser, NEVER included in the buddy summary or any share.
 // This is record-keeping and reminders only — no diagnosis, no interpretation
@@ -95,6 +96,58 @@ export function markerFlag(marker, value) {
   if (marker.highAbove != null && value > marker.highAbove) return "high";
   return null;
 }
+
+// Common reference-range text derived from lowBelow/highAbove, e.g.
+// "8.5-10.5 mg/dL", "≥ 20 ng/mL", "≤ 5.7 %". This is the range commonly
+// printed on lab reports only — the range on the user's own report wins.
+export function referenceRangeText(marker) {
+  if (!marker) return "";
+  const { lowBelow, highAbove, unit } = marker;
+  if (lowBelow != null && highAbove != null) return `${lowBelow}-${highAbove} ${unit}`;
+  if (lowBelow != null) return `≥ ${lowBelow} ${unit}`;
+  if (highAbove != null) return `≤ ${highAbove} ${unit}`;
+  return unit || "";
+}
+
+// Every recorded value for one marker across reports, oldest first:
+// [{ date, value }]. Reports are stored sorted, but sort defensively so
+// trends stay correct even for hand-edited/imported data.
+export function markerSeries(bloodWork, markerId) {
+  const out = [];
+  for (const r of bloodWork?.reports || [])
+    if (r.markers && r.markers[markerId] != null)
+      out.push({ date: r.date, value: r.markers[markerId] });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Trend summary for one marker: full series plus latest vs previous.
+// direction is purely descriptive ("up" | "down" | "flat" | null) —
+// whether a change is good or bad is for the user's doctor, not the app.
+export function markerTrend(bloodWork, markerId) {
+  const series = markerSeries(bloodWork, markerId);
+  const latest = series.length ? series[series.length - 1] : null;
+  const previous = series.length > 1 ? series[series.length - 2] : null;
+  const delta = latest && previous ? latest.value - previous.value : null;
+  return {
+    series, latest, previous, delta,
+    direction: delta == null ? null : delta > 0 ? "up" : delta < 0 ? "down" : "flat",
+  };
+}
+
+// Supplement id -> lab markers commonly reviewed alongside it. Used by the
+// Lab dashboard's supplement-vs-marker view and the suggested panel below.
+// Record-keeping only: no dosing advice, no claim a supplement moved a value.
+export const SUPPLEMENT_MARKERS = {
+  "vitamin-d3": ["vitaminD", "calcium"],
+  "vitamin-d3-k2": ["vitaminD", "calcium"],
+  "vitamin-b12": ["b12"],
+  iron: ["ferritin", "iron"],
+  calcium: ["calcium", "vitaminD"],
+  zinc: ["zinc"],
+  magnesium: ["magnesium"],
+  "omega-3": ["totalCholesterol", "ldl", "hdl", "triglycerides"],
+  multivitamin: ["vitaminD", "b12", "ferritin"],
+};
 
 // Suggested panel for the next test: recheck markers that were flagged,
 // markers tied to supplements the user takes (so effect can be reviewed with
