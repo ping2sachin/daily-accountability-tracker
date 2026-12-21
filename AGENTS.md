@@ -35,6 +35,8 @@ Pointer file for any coding agent opening this repository.
   photos of one meal counted once, 7-day auto-delete + optional
   end-of-day auto-clear.
   Lab reports (top-level Lab tab) and supplement names/strengths never
-  enter buddy summaries, CSV or AI prompts.
+  enter buddy summaries or CSV; markers go to the user's own Muse only
+  on an explicit Suggest supplements tap (dated cache, informational
+  only, no diagnosis/prescription/auto-buy).
 - Tests: `node tests/smoke.test.mjs`. Single-file Claude build:
   `python3 tools/build-claude-artifact.py` (output in `dist/`, gitignored).

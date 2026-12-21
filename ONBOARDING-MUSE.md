@@ -130,6 +130,14 @@ passwords in chat.
      flow; a secondary "Copy prompt instead" link is the only fallback),
      CSV export,
      JSON backup export/import, clear day, erase all — per SPEC.md formats.
+
+     **Suggest supplements:** wire `window.__trackerSuggestSupplements`
+     to a Muse action that takes the request context (markers,
+     nutrition averages, supplement log), researches current Indian
+     retailer prices/reviews on the web, and returns dated items
+     (strength, price, per-day cost, rating/review count, link, why,
+     cautions). Informational only, doctor/coach check, no auto-buy,
+     never invent unverified prices/ratings.
    - Settings (buddy WhatsApp/email, goals, target weight, nutrient
      reference, custom dishes, milestone-notifications toggle,
      include-measurements-in-summary consent checkbox **default OFF**)

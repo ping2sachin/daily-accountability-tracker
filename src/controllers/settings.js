@@ -2,6 +2,7 @@
 import { DEFAULT_SETTINGS } from "../models/constants.js";
 import { allSupplements, sanitizeCustomSupplements } from "../models/supplements.js";
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
+import { sanitizeSupplementSuggestions } from "../models/supplement-suggestions.js";
 import { clearDayPhotos, entriesWithoutPhotos } from "../models/photos.js";
 export function createSettingsController(ctx) {
   const { $, LEGACY_KEY, STORAGE_KEY, addDays, emptyDay, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, renderLab, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
@@ -240,7 +241,7 @@ export function createSettingsController(ctx) {
           ctx.state.measurements = sanitizeMeasurements([...ctx.state.measurements, ...raw.measurements]);
         else if (!ctx.state.measurements.length) ctx.state.measurements = measurementsFromEntries();
         if (Array.isArray(raw.runs)) ctx.state.runs = sanitizeRuns([...ctx.state.runs, ...raw.runs]);
-        if (raw.bloodWork) ctx.state.bloodWork = sanitizeBloodWork(raw.bloodWork);
+        if (raw.bloodWork) { ctx.state.bloodWork = sanitizeBloodWork(raw.bloodWork); ctx.state.bloodWork.suggestions = sanitizeSupplementSuggestions(ctx.state.bloodWork.suggestions); }
         await persist();
         ctx.state.selectedDate = todayKey(); renderAll();
         alert("Backup imported.");

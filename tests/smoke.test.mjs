@@ -14,6 +14,7 @@ import { sanitizeBloodWork, nextTestDue, suggestedPanel, markerFlag,
          referenceRangeText, markerSeries, markerTrend,
          BLOOD_MARKERS } from "../src/models/bloodwork.js";
 import { createBloodWorkController } from "../src/controllers/bloodwork.js";
+import { buildSuggestionRequest, sanitizeSupplementSuggestions, suggestionPromptText } from "../src/models/supplement-suggestions.js";
 import { readFileSync } from "node:fs";
 import { dishNutrition } from "../src/models/dishes.js";
 import { createPhotoController } from "../src/controllers/photo.js";
@@ -233,6 +234,40 @@ assert.match(labHtml, /data-blood-delete=/, "history delete kept");
 assert.match(labHtml, /never sent to your buddy/, "privacy framing in Lab");
 assert.equal(labCtx.renderBloodAnalysis, labCtx.renderLabDashboard,
   "back-compat alias renders Lab dashboard");
+// --- Supplement suggestions: dated cache, sanitising, request context
+assert.match(labHtml, /Suggest supplements/, "suggest button in Lab tab");
+assert.match(labHtml, /only when you tap/, "explicit-tap consent framing");
+assert.match(labHtml, /check with your doctor\/coach/, "doctor check framing");
+const sugg = sanitizeSupplementSuggestions({ generatedAt: "2026-12-21",
+  summary: "Discuss vitamin D first.", cautions: ["Check interactions."],
+  items: [{ name: "Example D3", retailer: "HealthKart", strength: "600 IU",
+    pack: "60 tablets", packDays: 60, priceInr: 449, rating: 4.3,
+    reviewCount: 120, url: "https://example.com/d3", why: "Vitamin D low.",
+    caution: "K2 interacts with some blood thinners.", priority: "discuss-first" },
+   { name: "Bad link", url: "javascript:alert(1)", priceInr: -5, rating: 9 }] });
+assert.equal(sugg.items[0].perDayInr, 7.48, "per-day cost derived from pack days");
+assert.equal(sugg.items[1].url, "", "non-https product link dropped");
+assert.equal(sugg.items[1].priceInr, null, "invalid price stays unverified, not invented");
+assert.equal(sugg.items[1].rating, null, "invalid rating stays unverified");
+assert.equal(sanitizeSupplementSuggestions({ items: [] }), null, "empty cache rejected");
+const req = buildSuggestionRequest({ bloodWork: bw2,
+  nutritionAverages: { kcal: 1800, protein: 55 }, loggedDays: 3,
+  supplementUsage: [{ name: "Vitamin D3", days: 2, lastDate: "2026-07-20" }],
+  today: "2026-12-21" });
+assert.ok(req.markers.some((m) => m.id === "vitaminD"), "request carries markers");
+assert.ok(req.untestedMarkers.length > 0, "untested markers listed separately");
+assert.match(req.nutrition.note, /sparse/, "sparse food logging called out");
+assert.match(req.instructions.join(" "), /Do not buy/, "no auto-buy instruction");
+assert.match(suggestionPromptText(req), /no diagnosis or prescription/,
+  "copy-paste prompt carries safety framing");
+labCtx.state.bloodWork = { ...bw2, suggestions: sugg };
+const suggHtml = labCtx.renderLabDashboard();
+assert.match(suggHtml, /Researched 2026-12-21/, "cache date shown with prices");
+assert.match(suggHtml, /Example D3/, "cached product renders");
+assert.match(suggHtml, /Refresh suggestions/, "refresh on demand offered");
+assert.doesNotMatch(ctx.buildSummary(), /Example D3|HealthKart/,
+  "suggestions never in buddy summary");
+
 
 // --- Multiple photos per meal: migration, cap, removal, expiry, dedupe
 assert.equal(MAX_MEAL_PHOTOS, 6, "max 6 photos per meal");

@@ -139,9 +139,17 @@ person's copy is independent, which is exactly what keeps the data private.
   TSH, magnesium, zinc) with an optional report photo/PDF; next-test due
   every 3/6/12 months (configurable) with a Today nudge when due; full
   history with delete. Private to you — **never sent to your buddy**, not
-  in summaries, CSV or AI prompts — and record-keeping only, not
-  diagnosis: your lab's own reference range wins, discuss results with
-  your doctor.
+  in summaries or CSV — and record-keeping only, not diagnosis: your
+  lab's own reference range wins, discuss results with your doctor.
+  **Suggest supplements** (Lab tab, explicit tap only) asks your own Muse
+  to review your markers, recent macro/micro averages and supplement log
+  and research cheap, well-reviewed options on Indian retailer sites
+  (HealthKart, Tata 1mg, Apollo, Amazon.in) with strength, price,
+  per-day cost, rating/review count, link, rationale and cautions.
+  Results are cached with the research date and refreshed on demand;
+  prices are live only at research time. Informational only — check with
+  your doctor/coach before buying; nothing is bought automatically.
+  Claude/browser copies get a copy-paste research prompt instead.
 - **Muse milestone notifications (Muse only):** your Muse can nudge you at
   the right moments — morning start, pre-lunch air-fried veggies, evening
   steps check, night wrap-up, weekly/monthly analysis — only when relevant,

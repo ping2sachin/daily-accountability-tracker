@@ -15,7 +15,8 @@ OUT = ROOT / "dist" / "claude-artifact.html"
 # Dependency order: interfaces -> models -> services -> views -> controllers -> main
 MODULES = [
     "src/interfaces/contracts.js", "src/models/constants.js", "src/models/dishes.js",
-    "src/models/supplements.js", "src/models/bloodwork.js", "src/models/photos.js",
+    "src/models/supplements.js", "src/models/bloodwork.js",
+    "src/models/supplement-suggestions.js", "src/models/photos.js",
     "src/models/state.js", "src/services/utils.js", "src/models/day.js",
     "src/services/dish-repository.js", "src/services/scoring.js",
     "src/services/nutrition.js", "src/services/storage.js",
@@ -52,7 +53,9 @@ def main():
                          "<style>\n" + css + "\n</style>")
     html = html.replace('<script type="module" src="app.js"></script>',
                         "<script>\n" + bundle + "\n</script>")
-    leftovers = re.findall(r'(?:src|href)="(?!data:|https?://|#)[^"]+"', html)
+    # Dynamic template hrefs (href="${...}", e.g. researched product links
+    # sanitised to https in supplement-suggestions.js) are not local files.
+    leftovers = re.findall(r'(?:src|href)="(?!data:|https?://|#|\$\{)[^"]+"', html)
     if leftovers:
         print(f"error: external local references remain: {leftovers}", file=sys.stderr); return 1
     OUT.parent.mkdir(parents=True, exist_ok=True)

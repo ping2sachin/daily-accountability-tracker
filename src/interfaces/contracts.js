@@ -46,6 +46,20 @@
 //   Buddy photo share is per photo, on explicit tap only, payload
 //   { files: [annotatedImage] } ONLY — no text, never in the daily summary.
 //
+// @typedef {Object} SupplementSuggestionHost  (optional host hook; Muse
+//   copies provide it, Claude/browser fall back to a copy-paste prompt)
+// @property {(request:Object)=>Promise<Object>} [window.__trackerSuggestSupplements]
+//   Called ONLY on an explicit "Suggest supplements" tap in the Lab tab.
+//   request (src/models/supplement-suggestions.js buildSuggestionRequest):
+//   latest markers + flags, untested markers, recent macro/micro daily
+//   averages with logged-day count, current supplement log, and research
+//   instructions. Resolves to { generatedAt, summary, cautions, basedOn,
+//   items: [{ name, retailer, strength, pack, packDays, priceInr,
+//   perDayInr, rating, reviewCount, url, why, caution, priority }] }.
+//   Informational only: no diagnosis/prescription/dosing, no auto-buy;
+//   unverified price/rating stay null. Result is cached dated in
+//   bloodWork.suggestions; refresh replaces it. Never in buddy summary/CSV.
+//
 // @typedef {Object} AppState  (src/models/state.js - single mutable model)
 // @property {Object} settings @property {Map<string,Object>} entries
 // @property {Array<Object>} measurements @property {Array<Object>} runs

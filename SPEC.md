@@ -455,6 +455,27 @@ the dedicated **Lab** dashboard tab (between Analyse and Send) holds:
   panel when nothing is recorded — framed as a starting point to discuss
   with a doctor, never as a prescription or diagnosis.
 
+- **Supplement suggestions (explicit tap only):** a **Suggest
+  supplements** button in the Lab tab asks the user's own Muse (host hook
+  `window.__trackerSuggestSupplements`; Claude/browser copies get a
+  copy-paste research prompt instead) to review the latest markers and
+  flags, untested markers, recent macro/micro daily averages (with the
+  logged-day count, so sparse logging is called out, not overstated) and
+  the current supplement log, then research cheap, well-reviewed products
+  on Indian retailer sites (e.g. HealthKart, Tata 1mg, Apollo,
+  Amazon.in). Each suggestion shows product, retailer, strength, pack,
+  price, per-day cost, rating/review count, link, why it relates to a
+  marker/gap, and cautions (interactions, upper limits). Results are
+  cached with the research date (`bloodWork.suggestions`) and refreshed
+  on demand; prices/ratings are live only at research time and
+  unverified fields are shown as not verified, never invented.
+  Informational only — no diagnosis, prescription or dosing instruction,
+  no supplement for a merely untested or in-range marker, nothing bought
+  automatically, and the user is told to check with their doctor/coach
+  first. Markers leave the device only on that explicit tap (or in a
+  prompt the user copies); suggestions never enter the buddy summary or
+  CSV.
+
 ## Body measurements (weekly, visual)
 
 Weight and tape measurements are a **weekly Sunday-morning ritual**, not a
