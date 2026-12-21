@@ -1,4 +1,4 @@
-// Summary service + export: buddy WhatsApp/email text, CSV/JSON. Consent checkboxes gate measurements/runs; route/photos never included.
+// Summary service + export: buddy WhatsApp/email text, CSV/JSON. Consent checkboxes gate measurements/runs; route, photos and blood work NEVER included. Supplements appear only as a tick (names/strengths stay private).
 import { MEALS } from "../models/constants.js";
 export function createSummaryService(ctx) {
   const { $, addDays, completion, day, dayNutrition, download, fmtDuration, fmtPace, getDay, goals, measurementSummaryLine, paceSecPerKm, prettyDate, round, runSummaryLine, runsOn, streakAndWeek, waistHipRatio } = ctx;
@@ -81,7 +81,8 @@ export function createSummaryService(ctx) {
       "Calf raise rounds", "Eye blinking rounds", "Supplements", "Soaked nuts", "Neuro mints",
       "Night detox", "Meditation", "Yoga Nidra", "Weight (kg)", "Waist (cm)", "Hips (cm)", "Chest (cm)",
       "Arms (cm)", "Thighs (cm)", "Neck (cm)", "Upper arm (cm)", "Thigh (cm)", "Waist-hip ratio", "Run distance (km)", "Run time", "Run avg pace (/km)", "Run avg HR (bpm)", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
-      "Iron mg", "Calcium mg", "Vitamin C mg", "Vitamin B12 mcg", "Vitamin B6 mg", "Caffeine mg", "Est. glycemic load"];
+      "Iron mg", "Calcium mg", "Vitamin C mg", "Vitamin B12 mcg", "Vitamin B6 mg", "Caffeine mg", "Est. glycemic load",
+      "Supplements taken", "Vitamin D IU", "Vitamin K2 mcg", "Magnesium mg", "Zinc mg", "Potassium mg", "Sodium mg", "Folate mcg", "Vitamin A mcg", "Vitamin E mg", "EPA mg", "DHA mg", "Collagen g"];
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = [...ctx.state.entries.keys()].sort().map((key) => {
       const d = ctx.state.entries.get(key); const { pct, done } = completion(d);
@@ -112,13 +113,18 @@ export function createSummaryService(ctx) {
         Math.round(total.kcal), round(total.protein, 1), round(total.carbs, 1), round(total.fat, 1),
         round(total.fibre, 1), round(total.iron, 1), Math.round(total.calcium), Math.round(total.vitC),
         round(total.b12, 2), round(total.b6, 2), Math.round(total.caffeine), round(total.gl, 1),
+        (d.supplementLog || []).map((e) => e.qty === 1 ? e.name : `${e.name} x${e.qty}`).join("; "),
+        Math.round(total.vitD), round(total.vitK2, 1), Math.round(total.magnesium),
+        round(total.zinc, 1), Math.round(total.potassium), Math.round(total.sodium),
+        Math.round(total.folate), Math.round(total.vitA), round(total.vitE, 1),
+        Math.round(total.epa), Math.round(total.dha), round(total.collagen, 1),
       ].map(q).join(",");
     });
     download("daily-accountability.csv", "\uFEFF" + [header.map(q).join(","), ...rows].join("\n"), "text/csv");
   }
   function aiPrompt() {
     const d = day(); const { total } = dayNutrition(d);
-    return `Please analyse my day from my Daily Accountability tracker. Give: what went well, what was low, likely sugar/insulin peak times and which meals caused them, and 3-4 practical fixes using Indian foods. Note that glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar.\n\n${buildSummary()}\n\nMeal times: ${MEALS.map((m) => `${m.label} ${d.meals[m.id].time}`).join(", ")}\nEstimated totals: ${Math.round(total.kcal)} kcal, protein ${round(total.protein, 1)}g, carbs ${round(total.carbs, 1)}g, fat ${round(total.fat, 1)}g, fibre ${round(total.fibre, 1)}g, glycemic load ${round(total.gl, 1)}.`;
+    return `Please analyse my day from my Daily Accountability tracker. Give: what went well, what was low, likely sugar/insulin peak times and which meals caused them, and 3-4 practical fixes using Indian foods. Note that glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar.\n\n${buildSummary()}\n\nMeal times: ${MEALS.map((m) => `${m.label} ${d.meals[m.id].time}`).join(", ")}\nEstimated totals (food + supplements): ${Math.round(total.kcal)} kcal, protein ${round(total.protein, 1)}g, carbs ${round(total.carbs, 1)}g, fat ${round(total.fat, 1)}g, fibre ${round(total.fibre, 1)}g, glycemic load ${round(total.gl, 1)}, vitamin D ${Math.round(total.vitD)} IU, magnesium ${Math.round(total.magnesium)}mg, zinc ${round(total.zinc, 1)}mg. Some micros are partial estimates where food values are unknown.`;
   }
   return { mealSummaryLine, buildSummary, weeklySummary, csvExport, aiPrompt, mark };
 }
