@@ -1,7 +1,9 @@
-// Today view + checklist rendering (incl. meal cards, snap-a-meal placeholder in repo build).
+// Today view + checklist rendering (meal cards incl. photo snap, supplements checklist, blood-work nudge).
 import { MEALS } from "../models/constants.js";
+import { allSupplements } from "../models/supplements.js";
+import { nextTestDue } from "../models/bloodwork.js";
 export function createTodayView(ctx) {
-  const { $, addDays, buildSummary, changed, clamp01, completion, day, dishByName, esc, fmtLen, glRating, goals, lunchHasMain, lunchScore, mealHasFood, mealNutrition, measurementDue, persist, prettyDate, renderDashboard, round, runCard, sanitizeCustomDishes, saveManualWeight, saveSettings, searchDishes, shortDate, streakAndWeek, syncMeasurementCheckbox, syncRunCheckbox, todayKey, waistHipRatio, weightSourceLabel } = ctx;
+  const { $, addDays, buildSummary, changed, clamp01, completion, day, dishByName, esc, fmtLen, glRating, goals, lunchHasMain, lunchScore, mealHasFood, mealNutrition, mealPhotoSection, measurementDue, persist, prettyDate, renderDashboard, round, runCard, sanitizeCustomDishes, saveManualWeight, saveSettings, searchDishes, shortDate, streakAndWeek, syncMeasurementCheckbox, syncRunCheckbox, todayKey, waistHipRatio, weightSourceLabel } = ctx;
   function renderAll() {
     $("datePicker").value = ctx.state.selectedDate;
     $("datePicker").max = todayKey();
@@ -107,7 +109,7 @@ export function createTodayView(ctx) {
     return seen.slice(0, 6);
   }
 
-  function showCustomDishForm(container, presetName, meal) {
+  function showCustomDishForm(container, presetName, meal, onSaved = null) {
     container.innerHTML = "";
     const form = document.createElement("div"); form.className = "custom-dish-form";
     const field = (label, value, type = "text", step) => {
@@ -123,6 +125,9 @@ export function createTodayView(ctx) {
     const protein = field("Protein (g)", "", "number", "0.5");
     const carbs = field("Carbs (g)", "", "number", "0.5");
     const fat = field("Fat (g, optional)", "", "number", "0.5");
+    const vitD = field("Vitamin D (IU, optional)", "", "number", "10");
+    const magnesium = field("Magnesium (mg, optional)", "", "number", "5");
+    const zinc = field("Zinc (mg, optional)", "", "number", "0.5");
     const save = document.createElement("button"); save.type = "button";
     save.className = "btn primary"; save.textContent = "Save dish & add to meal";
     const msg = document.createElement("p"); msg.className = "muted small-text";
@@ -135,11 +140,15 @@ export function createTodayView(ctx) {
         name: dishName, serving: serving.value, kcal: +kcal.value || 0,
         protein: +protein.value || 0, carbs: carbsG, fat: +fat.value || 0,
         fibre: 0, gl: Math.round(carbsG * 0.55), category: "veg",
+        micros: { ...(vitD.value ? { vitD: +vitD.value } : {}),
+                  ...(magnesium.value ? { magnesium: +magnesium.value } : {}),
+                  ...(zinc.value ? { zinc: +zinc.value } : {}) },
       }])[0];
       ctx.state.settings.customDishes = [...(ctx.state.settings.customDishes || []), dish];
       meal.dishes.push({ name: dish.name, servings: 1 });
       try { await saveSettings(); } catch (e) { msg.textContent = `Saved locally, sync failed: ${e.message}`; }
       changed();
+      if (onSaved) onSaved(dish);
     };
     form.append(save, msg);
     container.appendChild(form);
@@ -151,34 +160,9 @@ export function createTodayView(ctx) {
     const score = def.id === "lunch" ? lunchScore(d)
       : mealHasFood(meal) ? 1 : 0;
     return itemCard(def.label, def.optional, score, () => {}, (body) => {
-      // 0) Snap-a-meal is a Muse-exclusive feature. This reference /
-      // Claude / browser build deliberately does not implement photo AI:
-      // the button only explains where the real feature lives.
-      const snapBtn = document.createElement("button"); snapBtn.type = "button";
-      snapBtn.className = "btn small snap-meal-btn";
-      snapBtn.textContent = "📷 Snap meal · Muse exclusive";
-      snapBtn.setAttribute("aria-label", `Snap a photo of ${def.label} (Muse exclusive)`);
-      snapBtn.setAttribute("aria-expanded", "false");
-      const snapNote = document.createElement("p");
-      snapNote.className = "snap-meal-note hidden";
-      snapNote.textContent = "📷 Snap-a-meal is exclusive to Muse: open your Muse copy of "
-        + "this tracker, snap or upload a photo of this meal, and Muse identifies the "
-        + "dishes and portions, matches them to the dish database, and lets you confirm "
-        + "or edit quantities before saving. Muse then annotates the meal picture "
-        + "(dish labels, portions and nutrition) and gives each meal its own separate "
-        + "\u201cSend picture to buddy\u201d button — only if you tap it, never as part of the "
-        + "daily summary. Photos auto-delete after 7 days (or at end of day if you "
-        + "turn on auto-clear in Muse Settings); logged dishes stay. "
-        + "If a dish is detected wrongly in Muse, correcting it makes Muse look "
-        + "the dish up on the web, calculate its rough nutrition and remember it in "
-        + "your personal dish database. Photo logging and that dish learning aren't "
-        + "available in the Claude/browser version — log this meal with search or "
-        + "the quick chips below, and add missing dishes manually with your own values.";
-      snapBtn.onclick = () => {
-        const show = snapNote.classList.toggle("hidden") === false;
-        snapBtn.setAttribute("aria-expanded", String(show));
-      };
-      body.append(snapBtn, snapNote);
+      // 0) Snap/upload a meal photo: annotate the picture itself; sharing
+      // sends only that annotated image, with no extra text (photo.js).
+      mealPhotoSection(def, meal, body);
 
       // 1) Dish search first — the fastest way to log what you ate.
       const search = document.createElement("input");
@@ -414,8 +398,9 @@ export function createTodayView(ctx) {
 
     // ---- Health extras (optional, collapsed)
     root.appendChild(sectionTitle("💊 Health extras", "optional"));
+    const nudge = bloodWorkNudge(); if (nudge) root.appendChild(nudge);
     root.appendChild(optionalGroup("Supplements, mints, body & mood (optional)", [
-      itemCard("Supplements", true, d.supplements ? 1 : 0, toggle("supplements"), () => {}),
+      supplementsCard(d),
       itemCard("Neuro mints", true, d.neuroMints > 0 ? 1 : 0, () => {},
         (body) => {
           body.appendChild(counterEl(d.neuroMints, 1, (v) => { d.neuroMints = v; changed(); },
@@ -434,19 +419,80 @@ export function createTodayView(ctx) {
       toggle("soakedNuts"), () => {}, "end of day"));
   }
 
+  function supplementsCard(d) {
+    const logged = d.supplementLog || [];
+    return itemCard("Supplements", true, logged.length ? 1 : d.supplements ? 1 : 0, () => {}, (body) => {
+      body.appendChild(noteEl("Tick what you took today — nutrients count into Analyse (labelled food vs supplement). Strengths are typical label values; edit them in Settings to match yours. Not medical advice."));
+      for (const def of allSupplements(ctx.state.settings)) {
+        const entry = logged.find((e) => e.id === def.id);
+        const row = document.createElement("div"); row.className = "supplement-row";
+        const label = document.createElement("label"); label.className = "supplement-check";
+        const box = document.createElement("input"); box.type = "checkbox"; box.checked = !!entry;
+        box.onchange = () => {
+          d.supplementLog = box.checked
+            ? [...logged.filter((e) => e.id !== def.id), { id: def.id, name: def.name, qty: 1 }]
+            : logged.filter((e) => e.id !== def.id);
+          d.supplements = d.supplementLog.length > 0;
+          changed();
+        };
+        label.append(box, document.createTextNode(
+          ` ${def.name} — ${def.strength} ${def.unit} (${def.serving})`));
+        row.appendChild(label);
+        if (entry) row.appendChild(counterEl(entry.qty, 0.5, (v) => {
+          if (v < 0.5) { d.supplementLog = logged.filter((e) => e.id !== def.id); }
+          else entry.qty = v;
+          d.supplements = d.supplementLog.length > 0;
+          changed();
+        }, (v) => `${v}×`, true));
+        body.appendChild(row);
+      }
+    }, "daily checklist, optional");
+  }
+
+  // Blood-work nudge: private, never in the buddy summary. Shown when no
+  // report is recorded or the next test is due/overdue (unless snoozed).
+  function bloodWorkNudge() {
+    const bw = ctx.state.bloodWork;
+    if (!bw || (bw.snoozedUntil && bw.snoozedUntil > todayKey())) return null;
+    const due = nextTestDue(bw, todayKey());
+    if (due.status === "ok") return null;
+    const card = document.createElement("div"); card.className = "card blood-nudge";
+    const text = due.status === "none"
+      ? "🩸 Have you had recent blood work? Add your latest report (vitamin D, B12, ferritin, HbA1c, lipids…) to track markers and get a next-test reminder. Private — never sent to your buddy."
+      : `🩸 Blood work ${due.status === "overdue" ? "overdue" : "due soon"} — last report ${due.lastDate}, next due around ${due.dueDate}. Private — never sent to your buddy.`;
+    card.innerHTML = `<p>${esc(text)}</p>`;
+    const row = document.createElement("div"); row.className = "btn-row";
+    const open = document.createElement("button"); open.type = "button";
+    open.className = "btn primary small"; open.textContent = "Open blood work";
+    open.onclick = () => {
+      ctx.state.analysisTab = "blood";
+      document.querySelector('[data-tab="dashboard"]')?.click();
+      renderDashboard();
+    };
+    const snooze = document.createElement("button"); snooze.type = "button";
+    snooze.className = "btn small ghost"; snooze.textContent = "Remind me in 30 days";
+    snooze.onclick = async () => {
+      bw.snoozedUntil = addDays(todayKey(), 30);
+      try { await persist(); } catch { /* snooze applies this session */ }
+      renderAll();
+    };
+    row.append(open, snooze); card.appendChild(row);
+    return card;
+  }
+
   function bodyCard(d) {
     const card = document.createElement("div"); card.className = "card";
     const { due, latest } = measurementDue();
     const whr = waistHipRatio(latest);
-    card.innerHTML = `<h3>Body ctx.state.measurements (weekly)</h3>
-      ${due ? `<p class="sunday-prompt">📏 Sunday check-in: time for this week's weight and tape ctx.state.measurements.
+    card.innerHTML = `<h3>Body measurements (weekly)</h3>
+      ${due ? `<p class="sunday-prompt">📏 Sunday check-in: time for this week's weight and tape measurements.
         Use a soft tape: snug on the skin, not tight.</p>` : ""}
       <p class="muted">${latest
         ? `Latest ${esc(shortDate(latest.date))}: weight ${latest.weightKg ?? "–"} kg${latest.weightKg != null ? ` (${weightSourceLabel(latest)})` : ""} · waist ${fmtLen(latest.waistCm)} · hips ${fmtLen(latest.hipsCm)}${whr ? ` · waist-hip ${whr}` : ""}`
-        : "No ctx.state.measurements yet. Weigh in and tape neck, upper arm, chest, waist, hips and thigh — Sunday mornings work best."}</p>`;
+        : "No measurements yet. Weigh in and tape neck, upper arm, chest, waist, hips and thigh — Sunday mornings work best."}</p>`;
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn primary";
-    btn.textContent = latest ? "View / update ctx.state.measurements" : "Add ctx.state.measurements";
+    btn.textContent = latest ? "View / update measurements" : "Add measurements";
     btn.onclick = () => {
       ctx.state.analysisTab = "body";
       document.querySelector('[data-tab="dashboard"]')?.click();
@@ -480,5 +526,5 @@ export function createTodayView(ctx) {
     card.append(moodLabel, moodRow);
     return card;
   }
-  return { renderAll, renderWeekStrip, renderProgress, tickButton, counterEl, itemCard, noteEl, sectionTitle, optionalGroup, recentFoods, showCustomDishForm, mealCard, renderChecklist, bodyCard };
+  return { renderAll, renderWeekStrip, renderProgress, tickButton, counterEl, itemCard, noteEl, sectionTitle, optionalGroup, recentFoods, showCustomDishForm, mealCard, renderChecklist, bodyCard, supplementsCard, bloodWorkNudge };
 }
