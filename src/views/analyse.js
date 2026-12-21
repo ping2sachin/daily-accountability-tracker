@@ -1,7 +1,8 @@
-// Analyse view/controller: Day/Week/Month tabs (Body/Run delegated to their controllers).
+// Analyse view/controller: Day/Week/Month tabs (Body/Run delegated to their
+// controllers). Lab reports live on the top-level Lab tab, not here.
 import { MEALS, REFERENCES } from "../models/constants.js";
 export function createAnalyseView(ctx) {
-  const { $, NUTRIENTS, addDays, aiPrompt, barRow, bindBloodAnalysis, bindBodyAnalysis, bindRunAnalysis, completion, day, dayNutrition, esc, glCurveSvg, glRating, goals, lunchHasMain, measurementsSummaryText, prettyDate, renderAll, renderBloodAnalysis, renderBodyAnalysis, renderRunAnalysis, round, runsSummaryText, storage, streakAndWeek, todayKey, weightTrendSvg, zeroNutrition } = ctx;
+  const { $, NUTRIENTS, addDays, aiPrompt, barRow, bindBodyAnalysis, bindRunAnalysis, completion, day, dayNutrition, esc, glCurveSvg, glRating, goals, lunchHasMain, measurementsSummaryText, prettyDate, renderAll, renderBodyAnalysis, renderRunAnalysis, round, runsSummaryText, storage, streakAndWeek, todayKey, weightTrendSvg, zeroNutrition } = ctx;
   // Day | Week | Month analysis. All figures are rough food-based estimates.
   // Averages count only days with logged food (kcal > 0); completion averages
   // count days that have an entry. Unlogged days are shown, never invented.
@@ -120,7 +121,7 @@ export function createAnalyseView(ctx) {
           ? `<ul class="insight-list">${low.map(([k, unit, tip]) =>
               `<li><strong>${k}</strong> averaging ${round(avg[k], 1)} ${unit}/day — try ${esc(tip)}. Discuss supplements with your doctor; no doses here.</li>`).join("")}</ul>`
           : '<p>No nutrient is averaging under 75% of reference in this period. 🎉</p>'}
-      <p class="muted">Vitamin D, K2 and omega-3 estimates are partial (unknown for some foods) and count supplements you log. Low vitamin D is common in India — see Analyse → Blood for tracking reports and retest reminders. Estimates only, not medical advice.</p>
+      <p class="muted">Vitamin D, K2 and omega-3 estimates are partial (unknown for some foods) and count supplements you log. Low vitamin D is common in India — see the Lab tab for tracking reports and retest reminders. Estimates only, not medical advice.</p>
     </div>`;
   }
   // "Analyse with Muse" is the primary action (not copy-paste): Muse-built
@@ -426,6 +427,10 @@ export function createAnalyseView(ctx) {
 
   function renderDashboard() {
     const root = $("dashboardRoot"); if (!root) return;
+    // Lab reports moved to the top-level Lab tab; an old "blood" subtab
+    // value falls back safely to Day.
+    if (!["day", "week", "month", "body", "run"].includes(ctx.state.analysisTab))
+      ctx.state.analysisTab = "day";
     document.querySelectorAll("[data-analysis-tab]").forEach((b) => {
       const active = b.dataset.analysisTab === ctx.state.analysisTab;
       b.classList.toggle("active", active);
@@ -435,11 +440,13 @@ export function createAnalyseView(ctx) {
       : ctx.state.analysisTab === "month" ? renderMonthAnalysis()
       : ctx.state.analysisTab === "body" ? renderBodyAnalysis()
       : ctx.state.analysisTab === "run" ? renderRunAnalysis()
-      : ctx.state.analysisTab === "blood" ? renderBloodAnalysis()
       : renderDayAnalysis();
+    root.innerHTML += `<div class="card lab-link-card"><p>🧪 <strong>Lab reports</strong> have their own tab now — markers, trends, supplements vs markers and next-test reminders, private to you.</p><button type="button" class="btn primary small" data-open-lab>Open Lab reports</button></div>`;
     if (ctx.state.analysisTab === "body") bindBodyAnalysis(root);
     if (ctx.state.analysisTab === "run") bindRunAnalysis(root);
-    if (ctx.state.analysisTab === "blood") bindBloodAnalysis(root);
+    const openLab = root.querySelector("[data-open-lab]");
+    if (openLab) openLab.onclick = () =>
+      document.querySelector('[data-tab="lab"]')?.click();
     bindAnalyseButtons(root);
     root.querySelectorAll("[data-month-nav]").forEach((b) => {
       b.onclick = () => {
