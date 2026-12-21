@@ -2,6 +2,7 @@
 import { DEFAULT_SETTINGS } from "../models/constants.js";
 import { sanitizeCustomSupplements, sanitizeSupplementStrengths } from "../models/supplements.js";
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
+import { pruneMealPhotos } from "../models/photos.js";
 export function createStorageService(ctx) {
   const { $, goals, measurementsFromEntries, renderAll, sanitizeCustomDishes, sanitizeDay, sanitizeMeasurements, sanitizeRuns } = ctx;
   // Storage adapter: the only platform-specific code in the app.
@@ -59,7 +60,14 @@ export function createStorageService(ctx) {
         catch { /* fall through to browser storage */ }
       }
       try { localStorage.setItem(key, value); return; }
-      catch { /* fall through to memory */ }
+      catch (e) {
+        // Quota exceeded (e.g. too many stored meal photos) must surface
+        // as a clear save error, not a silent fall back to memory that
+        // loses everything on reload.
+        if (e && (e.name === "QuotaExceededError" || e.code === 22 || e.code === 1014))
+          throw new Error("storage is full — remove some meal photos or old data, then save again");
+        /* otherwise fall through to memory */
+      }
       memoryStore.set(key, value);
     },
     async delete(key) {
@@ -93,6 +101,7 @@ export function createStorageService(ctx) {
       milestoneNotifications: raw.milestoneNotifications !== false,
       includeMeasurementsInSummary: raw.includeMeasurementsInSummary === true,
       includeRunsInSummary: raw.includeRunsInSummary === true,
+      autoClearMealPhotosDaily: raw.autoClearMealPhotosDaily === true,
       measurementUnit: raw.measurementUnit === "inches" ? "inches" : "cm",
       goals: { ...base.goals, ...(raw.goals && typeof raw.goals === "object" ? raw.goals : {}) },
     };
@@ -110,11 +119,17 @@ export function createStorageService(ctx) {
       if (!ctx.state.measurements.length) ctx.state.measurements = measurementsFromEntries(); // legacy body fields
       ctx.state.runs = sanitizeRuns(raw.runs);
       ctx.state.bloodWork = sanitizeBloodWork(raw.bloodWork);
+      // Meal-photo retention: 7-day auto-delete always, previous days too
+      // when end-of-day auto-clear is on. Logged dishes remain.
+      const pruned = pruneMealPhotos(ctx.state.entries, {
+        now: new Date(), todayKey: ctx.todayKey ? ctx.todayKey() : null,
+        autoClearDaily: ctx.state.settings.autoClearMealPhotosDaily === true });
+      if (pruned > 0) { try { await persist(); } catch { /* pruned again next load */ } }
     } catch { ctx.state.settings = structuredClone(DEFAULT_SETTINGS); ctx.state.entries = new Map(); ctx.state.measurements = []; ctx.state.runs = []; ctx.state.bloodWork = emptyBloodWork(); }
   }
   async function persist() {
     await storage.set(STORAGE_KEY,
-      JSON.stringify({ version: 4, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }));
+      JSON.stringify({ version: 5, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }));
   }
   async function saveSettings() { await persist(); }
   function scheduleSave() {
