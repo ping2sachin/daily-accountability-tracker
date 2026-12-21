@@ -72,13 +72,14 @@
 
   <section id="tab-dashboard" class="tab-page hidden">
     <h2 class="page-title">Analyse</h2>
-    <p class="muted page-sub">Food and habit analysis by day, week and month, weekly body measurements, and live GPS runs. Rough estimates, not medical advice.</p>
+    <p class="muted page-sub">Food and habit analysis by day, week and month (macros and micro-nutrients, food vs supplements), weekly body measurements, live GPS runs, and private blood work. Rough estimates, not medical advice.</p>
     <div class="segmented" role="tablist" aria-label="Analysis period">
       <button type="button" role="tab" data-analysis-tab="day" class="active" aria-selected="true">Day</button>
       <button type="button" role="tab" data-analysis-tab="week" aria-selected="false">Week</button>
       <button type="button" role="tab" data-analysis-tab="month" aria-selected="false">Month</button>
       <button type="button" role="tab" data-analysis-tab="body" aria-selected="false">Body</button>
       <button type="button" role="tab" data-analysis-tab="run" aria-selected="false">Run</button>
+      <button type="button" role="tab" data-analysis-tab="blood" aria-selected="false">Blood</button>
     </div>
     <div id="dashboardRoot"></div>
   </section>
@@ -168,6 +169,36 @@
       </label>
       <button id="saveSettingsBtn" class="btn primary big" type="button">Save settings</button>
       <p id="settingsMessage" class="muted" role="status"></p>
+    </div>
+    <div class="card">
+      <h3>Your supplements</h3>
+      <p class="muted">Typical label strengths — edit each to match your own label. Tick what you
+      take on the Today tab; nutrients count into Analyse, labelled food vs supplement.
+      Supplement names and strengths are private: the buddy summary only shows a tick.</p>
+      <div id="supplementSettings"></div>
+      <h4>Add your own supplement</h4>
+      <div class="grid2">
+        <label>Name <input id="customSupplementName" type="text" placeholder="e.g. Ashwagandha"></label>
+        <label>Strength per serving <input id="customSupplementStrength" type="number" min="0" step="any"></label>
+        <label>Unit <input id="customSupplementUnit" type="text" placeholder="mg / mcg / IU / g"></label>
+        <label>Main nutrient counted
+          <select id="customSupplementNutrient">
+            <option value="">None (tick only)</option>
+            <option value="vitD">Vitamin D (IU)</option>
+            <option value="vitK2">Vitamin K2 (mcg)</option>
+            <option value="vitC">Vitamin C (mg)</option>
+            <option value="b12">Vitamin B12 (mcg)</option>
+            <option value="iron">Iron (mg)</option>
+            <option value="calcium">Calcium (mg)</option>
+            <option value="magnesium">Magnesium (mg)</option>
+            <option value="zinc">Zinc (mg)</option>
+            <option value="protein">Protein (g)</option>
+            <option value="collagen">Collagen (g)</option>
+          </select>
+        </label>
+      </div>
+      <button id="addCustomSupplementBtn" class="btn" type="button">Add supplement</button>
+      <p id="customSupplementMessage" class="muted" role="status"></p>
     </div>
     <div class="card">
       <h3>Your own dishes</h3>
