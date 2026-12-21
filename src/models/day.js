@@ -1,5 +1,6 @@
 // Day model: empty/sanitised day entries. Depends on ctx.state + constants.
 import { MEALS } from "./constants.js";
+import { sanitizeSupplementLog } from "./supplements.js";
 export function createDayModel(ctx) {
   const { $, completion, dishByName } = ctx;
   function emptyMeal(def) {
@@ -10,7 +11,7 @@ export function createDayModel(ctx) {
     return {
       hotWater: 0, jeeraWater: false, airFriedVeggies: false, meals, steps: 0,
       workout: { types: [], runKm: null, burpees: 0, notes: "" },
-      calfRaises: 0, eyeBlinking: 0, supplements: false, soakedNuts: false,
+      calfRaises: 0, eyeBlinking: 0, supplements: false, supplementLog: [], soakedNuts: false,
       neuroMints: 0, nightDetox: false, meditation: false, yogaNidra: false,
       body: { weightKg: null, weightSource: null, waistCm: null, hipsCm: null, chestCm: null, armsCm: null, thighsCm: null },
       mood: null,
@@ -24,7 +25,10 @@ export function createDayModel(ctx) {
     const bool = (v) => v === true;
     day.hotWater = num(raw.hotWater); day.jeeraWater = bool(raw.jeeraWater);
     day.steps = num(raw.steps); day.calfRaises = num(raw.calfRaises);
-    day.eyeBlinking = num(raw.eyeBlinking); day.supplements = bool(raw.supplements);
+    day.eyeBlinking = num(raw.eyeBlinking);
+    day.supplementLog = sanitizeSupplementLog(raw.supplementLog);
+    // Legacy single tick kept: true if ticked the old way or anything logged.
+    day.supplements = bool(raw.supplements) || day.supplementLog.length > 0;
     day.soakedNuts = bool(raw.soakedNuts); day.neuroMints = num(raw.neuroMints);
     day.nightDetox = bool(raw.nightDetox); day.meditation = bool(raw.meditation);
     day.yogaNidra = bool(raw.yogaNidra);
