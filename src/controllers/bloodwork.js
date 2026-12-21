@@ -3,12 +3,14 @@
 // printed on lab reports, out-of-range flags, trend across reports),
 // supplement intake vs related markers, suggested next panel, add-report
 // (photo/PDF placeholder + manual entry) and history.
-// PRIVATE: lab reports are never included in the buddy summary, CSV, AI
-// prompts or photo shares. Record-keeping/reminders only — no diagnosis,
+// PRIVATE: lab reports are never included in the buddy summary, CSV or
+// photo shares. They go to the user's own Muse ONLY on an explicit
+// "Suggest supplements" tap (or a prompt the user copies themselves). Record-keeping/reminders only — no diagnosis,
 // no dosing advice; flagged values say "discuss with your doctor" and
 // defer to the lab's own reference range on the user's report.
 import { BLOOD_MARKERS, BLOOD_WORK_INTERVALS, SUPPLEMENT_MARKERS, latestMarkers, markerFlag, markerTrend, nextTestDue, referenceRangeText, suggestedPanel } from "../models/bloodwork.js";
 import { allSupplements } from "../models/supplements.js";
+import { buildSuggestionRequest, sanitizeSupplementSuggestions, suggestionPromptText } from "../models/supplement-suggestions.js";
 export function createBloodWorkController(ctx) {
   const { $, changed, esc, persist, prettyDate, round, todayKey } = ctx;
 
@@ -99,6 +101,76 @@ export function createBloodWorkController(ctx) {
     }).join("") + '<p class="muted small-text">Side-by-side record-keeping only — this does not show that a supplement changed a value, and there is no dosing advice here. Review levels and supplements with your doctor.</p>';
   }
 
+
+  // Recent macro/micro averages over logged days with food, for the
+  // suggestion request. Sparse logging is reported as-is (loggedDays) so
+  // gaps are never overstated.
+  function nutritionAverages() {
+    if (typeof ctx.dayNutrition !== "function") return { averages: null, loggedDays: 0 };
+    const keys = ["kcal", "protein", "fibre", "iron", "calcium", "vitC", "b12",
+                  "b6", "vitD", "vitK2", "magnesium", "zinc"];
+    const sums = Object.fromEntries(keys.map((k) => [k, 0])); let epaDha = 0, days = 0;
+    for (const key of [...ctx.state.entries.keys()].sort().slice(-14)) {
+      const n = ctx.dayNutrition(ctx.state.entries.get(key)).total;
+      if (!(n.kcal > 0)) continue;
+      days += 1;
+      for (const k of keys) sums[k] += n[k] || 0;
+      epaDha += (n.epa || 0) + (n.dha || 0);
+    }
+    if (!days) return { averages: null, loggedDays: 0 };
+    const averages = Object.fromEntries(keys.map((k) => [k, round(sums[k] / days, 1)]));
+    averages.epaDhaMg = round(epaDha / days, 0);
+    return { averages, loggedDays: days };
+  }
+
+  function suggestionRequest() {
+    const { averages, loggedDays } = nutritionAverages();
+    return buildSuggestionRequest({ bloodWork: ctx.state.bloodWork,
+      nutritionAverages: averages, loggedDays,
+      supplementUsage: recentSupplementUsage(), today: todayKey() });
+  }
+
+  const PRIORITY_LABEL = { "discuss-first": "Discuss with doctor first",
+    optional: "Optional", "skip-for-now": "Skip for now" };
+  function suggestionItemHtml(item) {
+    const price = item.priceInr != null
+      ? `₹${round(item.priceInr, 0)}${item.perDayInr != null ? ` · ₹${round(item.perDayInr, 2)}/day` : ""}`
+      : "price not verified";
+    const rating = item.rating != null
+      ? `★ ${round(item.rating, 1)}${item.reviewCount != null ? ` (${round(item.reviewCount, 0)} reviews)` : ""}`
+      : "rating not verified";
+    return `<div class="lab-supp-row">
+      <p><strong>${esc(item.name)}</strong> <span class="tag">${esc(PRIORITY_LABEL[item.priority] || "Optional")}</span></p>
+      <p class="muted small-text">${[item.retailer, item.strength, item.pack].filter(Boolean).map(esc).join(" · ")}</p>
+      <p>${esc(price)} <span class="muted small-text">· ${esc(rating)}</span>
+      ${item.url ? ` · <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">View product</a>` : ""}</p>
+      ${item.why ? `<p class="small-text"><strong>Why:</strong> ${esc(item.why)}</p>` : ""}
+      ${item.caution ? `<p class="muted small-text"><strong>Caution:</strong> ${esc(item.caution)}</p>` : ""}
+    </div>`;
+  }
+
+  function supplementSuggestionsCard() {
+    const cache = sanitizeSupplementSuggestions(ctx.state.bloodWork.suggestions);
+    const hasHook = typeof window !== "undefined"
+      && typeof window.__trackerSuggestSupplements === "function";
+    return `
+      <p class="muted">Ask your own Muse to look at your latest markers, recent
+      macro/micro averages and what you already log, then research cheap,
+      well-reviewed options on Indian retailer sites. Your markers are shared
+      with your Muse <strong>only when you tap the button</strong> — never with
+      your buddy. Informational only, not medical advice or a prescription:
+      check with your doctor/coach before buying, especially for very low
+      values. Nothing is bought automatically.</p>
+      ${cache ? `<p class="muted small-text">Researched ${esc(cache.generatedAt || "earlier")}${cache.basedOn ? ` · ${esc(cache.basedOn)}` : ""}. Prices and ratings were live at research time and may have changed — refresh before deciding.</p>
+      ${cache.summary ? `<p>${esc(cache.summary)}</p>` : ""}
+      ${cache.items.map(suggestionItemHtml).join("")}
+      ${cache.cautions.length ? `<ul class="insight-list">${cache.cautions.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}`
+      : '<p class="muted">No suggestions researched yet.</p>'}
+      <button id="suggestSupplements" class="btn primary big" type="button">${cache ? "Refresh suggestions" : "Suggest supplements"}</button>
+      ${hasHook ? "" : '<button id="copySuggestionPrompt" class="btn big" type="button">Copy research prompt</button><p class="muted small-text">This copy has no Muse host hook, so paste the prompt into your own Muse or Claude — it includes your markers, so review it first.</p>'}
+      <p id="suggestMessage" class="muted" role="status"></p>`;
+  }
+
   function renderLabDashboard() {
     const bw = ctx.state.bloodWork;
     const due = nextTestDue(bw, todayKey());
@@ -134,7 +206,7 @@ export function createBloodWorkController(ctx) {
     <div class="card"><h2>🧪 Lab reports</h2>
       <p>${esc(dueText)}</p>
       <p class="muted">Private to you: lab reports stay in your own Claude, Muse or browser and are
-      <strong>never sent to your buddy</strong> or included in summaries, CSV or AI prompts. This is
+      <strong>never sent to your buddy</strong> or included in summaries or CSV. They are shared with your own Muse only if you tap Suggest supplements below. This is
       record-keeping and reminders only, not medical advice or diagnosis — always go by the
       reference range printed on your lab report and discuss results with your doctor.</p>
       <label>Remind me to retest every
@@ -151,6 +223,9 @@ export function createBloodWorkController(ctx) {
     </div>
     <div class="card"><h2>Supplements vs markers</h2>
       ${supplementVsMarkers(latest)}
+    </div>
+    <div class="card"><h2>Supplement suggestions</h2>
+      ${supplementSuggestionsCard()}
     </div>
     <div class="card"><h2>Suggested next panel</h2>
       ${panel.length ? `<ul class="insight-list">${panel.map((p) =>
@@ -221,6 +296,37 @@ export function createBloodWorkController(ctx) {
       ctx.state.bloodWork.snoozedUntil = null;
       try { await persist(); } catch { /* kept for the session */ }
       changed(); renderLab();
+    };
+
+    const suggest = root.querySelector("#suggestSupplements");
+    if (suggest) suggest.onclick = async () => {
+      const msg = root.querySelector("#suggestMessage");
+      const hook = typeof window !== "undefined" ? window.__trackerSuggestSupplements : null;
+      if (typeof hook !== "function") {
+        msg.textContent = "No Muse host hook in this copy — use Copy research prompt and paste it into your own Muse.";
+        return;
+      }
+      suggest.disabled = true;
+      msg.textContent = "Researching current prices and reviews… this can take a minute.";
+      try {
+        const result = sanitizeSupplementSuggestions(await hook(suggestionRequest()));
+        if (!result) throw new Error("no usable suggestions came back");
+        if (!result.generatedAt) result.generatedAt = todayKey();
+        ctx.state.bloodWork.suggestions = result;
+        try { await persist(); } catch { /* kept for the session */ }
+        changed(); renderLab();
+      } catch (e) {
+        suggest.disabled = false;
+        msg.textContent = `Suggestion research failed (${e.message}). Your previous suggestions, if any, are unchanged — try again later.`;
+      }
+    };
+    const copyPrompt = root.querySelector("#copySuggestionPrompt");
+    if (copyPrompt) copyPrompt.onclick = async () => {
+      const msg = root.querySelector("#suggestMessage");
+      try {
+        await navigator.clipboard.writeText(suggestionPromptText(suggestionRequest()));
+        msg.textContent = "Prompt copied — review it, then paste into your own Muse or Claude.";
+      } catch { msg.textContent = "Copy failed in this browser — your markers were not sent anywhere."; }
     };
     root.querySelectorAll("[data-blood-delete]").forEach((b) => {
       b.onclick = async () => {
