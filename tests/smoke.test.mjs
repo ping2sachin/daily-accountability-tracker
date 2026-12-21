@@ -374,4 +374,25 @@ assert.equal(ctx.state.settings.autoClearMealPhotosDaily, false,
   "end-of-day photo auto-clear defaults off");
 
 
+// Single-file Claude build must strip ALL module syntax, including
+// multi-line imports (src/controllers/photo.js) - a leftover import makes
+// the whole artifact invalid JS. Regression test for that break.
+{
+  const { execFileSync } = await import("node:child_process");
+  try {
+    execFileSync("python3", ["tools/build-claude-artifact.py"],
+      { cwd: new URL("..", import.meta.url), stdio: "pipe" });
+    const bundle = readFileSync(
+      new URL("../dist/claude-artifact.html", import.meta.url), "utf8");
+    assert.doesNotMatch(bundle, /^(?:import|export)\b/m,
+      "claude bundle has no leftover import/export");
+    assert.match(bundle, /createPhotoController/,
+      "claude bundle includes photo controller");
+    assert.match(bundle, /createBloodWorkController/,
+      "claude bundle includes Lab controller");
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err; // python3 absent: build untestable
+  }
+}
+
 console.log("smoke tests passed:", DISHES.length, "dishes");
