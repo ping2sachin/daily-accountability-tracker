@@ -31,18 +31,20 @@ without changing the user-visible rules.
   Unticked = no measurement or weight values anywhere in the summary.
 - Nutrition and glycemic-load figures are rough estimates, labelled as such;
   never present them as medical measurements or advice.
-- **Meal photos (Muse-exclusive, see below)** are stored only in the
-  individual user's own Muse sandbox and are **auto-deleted after 7 days**
-  (weekly retention; the logged dishes/nutrition remain). Users who want a
-  shorter leash can turn on **"Auto-clear meal photos at end of day"**
-  (Settings toggle, **default OFF**): previous days' photos are then deleted
-  automatically on app open / when a new day starts, and a **"Clear today's
-  photos"** button removes the current day's photos on demand — logged
-  dishes always remain either way. A photo is never
-  auto-sent, never included in the daily accountability summary/export, and
-  is shared only when the user explicitly taps that meal's separate
-  **Send picture to buddy** button. The user can also delete a saved meal
-  photo at any time.
+- **Meal photos (see below; AI detection is Muse-exclusive)** — up to
+  **6 photos per meal** — are stored only in the individual user's own
+  Muse sandbox, Claude account or browser (compressed annotated images;
+  never a third-party service) and are **auto-deleted after 7 days**
+  (the logged dishes/nutrition remain). Users who want a shorter leash can
+  turn on **"Auto-clear meal photos at end of day"** (Settings toggle,
+  **default OFF**): previous days' photos are then deleted automatically
+  on app open / when a new day starts, and a **"Clear today's photos"**
+  button (Settings) removes the current day's photos on demand — logged
+  dishes always remain either way. A photo is never auto-sent, never
+  included in the daily accountability summary/export, and is shared only
+  when the user explicitly taps that photo's own separate **Send picture
+  to buddy** button. The user can also remove any saved meal photo at any
+  time.
 
 ## Daily checklist
 
@@ -137,8 +139,13 @@ lunch nutrition, without double-counting if that dish is also logged manually.
 > no caption, no extra text or info beyond what is written on the picture.
 
 Every meal card (Breakfast, Midday snack, Lunch, Evening snack, Dinner)
-shows a "📷 Snap / upload meal photo" button. What it does depends on the
-target:
+shows a "📷 Snap / upload meal photo" button ("📷 Add another photo
+(n/6)" once photos exist). **Each meal can hold up to 6 photos**: the user
+can snap/upload several at once or add them one at a time; they render as
+a thumbnail gallery on the meal card, each with its own annotation, its
+own **Send picture to buddy** button and its own **Remove photo** button
+(removing a photo never removes logged dishes). Detection/confirmation
+runs **per photo**, in order. What it does depends on the target:
 
 - **Muse copy (the real feature):** tapping it lets the user snap a photo
   with the phone camera or upload an existing photo for that meal. Muse's
@@ -158,33 +165,45 @@ target:
   suggestions; an unknown dish goes through add-your-own-dish), then the
   dish is logged and the picture is annotated exactly as after a successful
   detection. Never invent dishes.
-  **Checklist isolation:** logging a meal from a photo adds dishes to that
-  meal only and never ticks any other checklist item. A **lunch photo logs
-  the lunch main only — air-fried veggies are NOT counted from it**: they
-  are the separate mandatory-before-lunch half of lunch credit and count
-  only when the user explicitly ticks them. An "Air fried vegetables" item
-  detected or picked in a lunch photo is dropped from the photo log (not
-  ticked, not in the annotation or its nutrition caption), lunch stays at
-  half credit, and the summary still flags "Air fried veggies - not had"
-  until ticked by hand. The same isolation applies to every meal photo
-  (e.g. a breakfast photo never ticks jeera water or air-fried veggies). Every correction/entry fires the
+  **Checklist isolation + veggies:** logging a meal from a photo adds
+  dishes to that meal only and never ticks any other checklist item, with
+  one deliberate exception: an "Air fried vegetables" item detected or
+  picked in **any lunch photo auto-ticks the mandatory-before-lunch
+  veggies** (the 0.5 lunch credit) and is annotated on that photo, but it
+  is **not also logged as a lunch dish**, so its calories/macros/micros
+  count **exactly once** via the tick. A manual tick plus any number of
+  lunch photos, in either order, still counts once (lunch = 0.5 veggies +
+  0.5 main). The same isolation applies to every other meal photo (e.g. a
+  breakfast photo never ticks jeera water or air-fried veggies).
+  **Dedupe across photos:** the same canonical dish seen in several
+  photos of the same meal is logged **once** — a repeat detection/pick of
+  a dish already in the meal (from an earlier photo or manual entry) is
+  skipped and flagged "already logged — counted once", never added again.
+  Only when the user **explicitly confirms a different portion/servings**
+  does the logged amount change, and that sets the meal total for the
+  dish rather than adding on top, so re-confirming the same portion never
+  double-counts. Every correction/entry fires the
   **dish-correction learning hook** (`settings.dishCorrections` locally;
   `window.__trackerDishCorrection` host hook in Muse) so the personal dish
   database learns from it. After confirmation, Muse
-  also creates a nicely **annotated meal image**: the photo with clear dish
-  labels, confirmed portions/servings and a compact nutrition caption
-  (estimated kcal/protein/carbs/fat/fibre/glycemic load, labelled as rough
-  estimates), designed to be readable when shared. The user can preview the
-  annotated image, edit the underlying dishes/quantities (which regenerates
-  the annotation), and choose whether to share the annotated image or the
-  original photo. Each meal with a photo also gets its own separate
-  **Send picture to buddy** button after that meal. Tapping it opens the
-  native share sheet / WhatsApp with that meal's annotated picture ONLY —
+  also creates a nicely **annotated meal image per photo**: that photo
+  with its own clear dish labels, confirmed portions/servings and a
+  compact nutrition caption (estimated kcal/protein/carbs/fat/fibre/
+  glycemic load for that photo's dishes, labelled as rough estimates),
+  designed to be readable when shared. The user can preview each annotated
+  image in the meal's gallery, edit the underlying dishes/quantities
+  (which regenerates the annotation), remove individual photos, and
+  choose whether to share the annotated image or the original photo.
+  **Each photo** gets its own separate **Send picture to buddy** button.
+  Tapping it opens the native share sheet / WhatsApp with that photo's
+  annotated picture ONLY —
   **no caption and no extra text/info beyond the annotated image itself**
   (the share payload is `{ files: [annotatedImage] }`, nothing else). This is
   **separate from the daily accountability summary**: it sends just that
-  meal picture, only on that explicit tap, never automatically, and never
-  as part of the daily WhatsApp/email summary.
+  one picture, only on that explicit per-photo tap, never automatically,
+  and never as part of the daily WhatsApp/email summary. (The platform
+  share sheet may append its own line, e.g. Muse's "Made with the Muse
+  app"; the app itself adds no text.)
   **Dish-correction learning (Muse):** if the photo detection gets a dish
   wrong and the user corrects it — or the user enters a dish that is not in
   the database at all — Muse must make sense of the corrected/new dish
@@ -208,39 +227,57 @@ target:
   is a separate, explicit user choice.
 - **Claude artifact / plain browser (reference implementation):** photo AI
   detection is **not** implemented there, but the rest of the flow is real:
-  snap/upload a photo, the app shows it and asks **"What's the dish?"**,
-  the user picks/types the dish (unknown dishes are added manually with
-  their own values — no web research or auto-calculated nutrition is
-  claimed on this target), the dish is logged, the picture is annotated on
-  a canvas (dish labels, portions, nutrition caption on the image), and
-  **Send picture to buddy** shares only that annotated image via the Web
-  Share API (download-and-attach fallback) with no extra text. The photo
-  itself is kept in memory for the session only on this target.
+  snap/upload one or several photos, the app shows each and asks
+  **"What's the dish?"**, the user picks/types the dish (unknown dishes
+  are added manually with their own values — no web research or
+  auto-calculated nutrition is claimed on this target), the dish is logged
+  once, each picture is compressed and annotated on a canvas (dish labels,
+  portions, nutrition caption on the image), and each photo's **Send
+  picture to buddy** shares only that annotated image via the Web Share
+  API (download-and-attach fallback) with no extra text. The compressed
+  annotated image is stored with the meal in the user's own Claude/browser
+  storage (the original is not kept on this target) under the same 7-day /
+  end-of-day retention rules.
 
-Photo handling and retention (Muse): the original photo and its annotated
-version are stored only in the user's own Muse sandbox, attached to that
-meal/day so they can review what they ate. **Both are auto-deleted after
-7 days** from when the photo was taken/uploaded (weekly cleanup, run on app
-open/sync and at least weekly); the confirmed logged dishes, portions and
-nutrition remain permanently in the day entry. Show the photo's remaining
-retention/expiry where practical, and warn that a picture the user wants to
-keep or send should be shared/downloaded before it expires. Photos are
-**never auto-sent** and are never included in the daily accountability
-WhatsApp/email summary or exports. The only sharing path is the separate
-per-meal **Send picture to buddy** button, tapped explicitly for that meal;
-no standing consent carries over to other meals or future photos. The user
-can view and **delete** a saved meal photo at any time; deleting the photo
-does not delete the logged dishes. Erase-all removes photos immediately too.
+Photo data model: each meal stores `photos: MealPhoto[]`
+(`src/models/photos.js`) — `{ id, createdAt, dataUrl | url, dishes, lines }`
+where `dishes` are the dishes seen in that photo and `lines` its
+annotation. **Backward compatibility:** legacy single-photo shapes
+(`meal.photo`, `meal.mealPhoto`, `meal.annotatedPhoto`, `meal.photoUrl`,
+`meal.photoDataUrl`, and alias fields inside a photo object) migrate into
+the list on load/import with no data loss; a photo present in both shapes
+is kept once, and migration never truncates. **Limits:** max **6 photos
+per meal** (adding beyond that fails with a clear message); inputs over
+20 MB or non-images are rejected clearly; every photo is resized
+(max 1080px) and re-encoded as JPEG stepping down until it fits the
+per-photo storage budget (~320 KB) before storing, and if total photo
+storage or the platform quota is full, adding fails with a clear
+"storage full" error and the photo is not stored — logged dishes stay and
+nothing is silently dropped. Photo handling and retention: photos are
+stored only in the user's own sandbox/account/browser, attached to that
+meal/day so they can review what they ate (Muse may also keep the
+original beside the annotated version). **All photos are auto-deleted
+after 7 days** from when each was taken/uploaded (cleanup on app
+open/load and on render; legacy photos without a timestamp age from their
+entry date); the confirmed logged dishes, portions and nutrition remain
+permanently in the day entry. Show each photo's expiry where practical,
+and warn that a picture the user wants to keep or send should be
+shared/downloaded before it expires. Photos are **never auto-sent** and
+are never included in the daily accountability WhatsApp/email summary or
+exports (JSON backup strips them). The only sharing path is the separate
+per-photo **Send picture to buddy** button, tapped explicitly for that
+photo; no standing consent carries over to other photos. The user can view
+and **remove** any saved meal photo at any time; removing it does not
+delete the logged dishes. Erase-all and clear-day remove photos too.
 
 Optional daily auto-clear: Settings has an **"Auto-clear meal photos at
 end of day"** toggle (`settings.autoClearMealPhotosDaily`, **default OFF**).
 The 7-day auto-deletion above is the baseline and always applies; turning
 this toggle on shortens retention to the current day — on app open and
-whenever a new day starts, the original and annotated photos from all
-previous days are deleted automatically, while their logged dishes,
-portions and nutrition remain. Turning it on also surfaces a **"Clear
-today's photos"** button (Settings and/or the meal-photo area) that deletes
-the current day's meal photos immediately on tap, again keeping the logged
+whenever a new day starts, all photos from previous days are deleted
+automatically, while their logged dishes, portions and nutrition remain.
+A **"Clear today's photos"** button in Settings deletes the current day's
+meal photos (all meals) immediately on tap, again keeping the logged
 dishes. Neither action asks for confirmation per photo — the toggle/button
 tap is the consent — and neither ever sends a photo anywhere.
 
@@ -559,7 +596,7 @@ names/strengths are private); steps; soaked
 nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
 no measurement values at all); run distance/time/pace **only if the
-separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (annotated photos are shared only via the separate per-meal **Send picture to buddy** button on explicit tap — image only, no extra text — never in this daily summary); **blood work never**; final line
+separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (annotated photos are shared only via each photo's separate **Send picture to buddy** button on explicit tap — image only, no extra text — never in this daily summary); **blood work never**; final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the buddy email
@@ -596,7 +633,7 @@ own export), and micro totals (vitamin D IU, K2 mcg, magnesium, zinc,
 potassium, sodium, folate, vitamin A, vitamin E, EPA, DHA, collagen).
 Blood work is not in the CSV; it travels only in the JSON backup.
 
-**JSON backup:** `{ version: 4, settings, entries, measurements, runs, bloodWork }` export/import (older versions still import). Import
+**JSON backup:** `{ version: 5, settings, entries, measurements, runs, bloodWork }` export/import (older versions still import; meal photos are stripped from the export and legacy single-photo entries migrate to `meal.photos[]` on import). Import
 sanitizes everything (settings first so custom dishes resolve), never trusts
 raw JSON, and merges by date. **Clear day** keeps body measurements and runs.
 **Erase all** deletes entries, settings, measurements, runs and blood work after confirmation.
@@ -607,9 +644,9 @@ Buddy WhatsApp number, buddy/summary email, **include-measurements-in-
 summary consent checkbox (default off; same control on Send tab and in
 Settings)**, **include-runs-in-summary consent checkbox (default off;
 distance/time/pace only, never route)**, **"Auto-clear meal photos at end
-of day" toggle (default off; Muse copies — previous days' meal photos
-deleted automatically on app open/new day, plus a "Clear today's photos"
-button; 7-day deletion remains the baseline; logged dishes always remain)**,
+of day" toggle (default off; previous days' meal photos deleted
+automatically on app open/new day, plus a "Clear today's photos" button;
+7-day deletion remains the baseline; logged dishes always remain)**,
 steps goal (default 5,000), hot
 water goal (default 2 glasses), work-hour breaks target (default 10), target
 weight, nutrient reference (average Indian man/woman), **supplement
@@ -624,20 +661,20 @@ old backups keep working.
 
 The app code is platform-neutral except for one adapter with async
 `get(key)`, `set(key, value)`, `delete(key)` over string values, storing one
-JSON blob (`{ version: 4, settings, entries, measurements, runs, bloodWork }`) under a single key:
+JSON blob (`{ version: 5, settings, entries, measurements, runs, bloodWork }`) under a single key:
 
 1. **Claude:** `window.storage` with `shared=false` (private per user).
 2. **Muse:** the space's sandbox database (fullstack) — same blob shape or
    equivalent tables, plus Apple Health steps/weight auto-fill with source/
    date shown, manual entry always available, manual edits never silently
-   overwritten. Meal photos and annotated images from the Muse-exclusive
-   snap feature also live only in this sandbox (attached to meal/day,
-   user-deletable, erased by erase-all, and **auto-deleted after 7 days**
-   while logged dishes remain — or at end of day if the user enables the
-   default-off **"Auto-clear meal photos at end of day"** toggle, with a
-   **"Clear today's photos"** button for immediate removal); they are not
-   part of the shared blob shape
-   other targets use.
+   overwritten. Meal photos (up to 6 per meal, `meal.photos[]`) also live
+   only in this sandbox (attached to meal/day, user-removable per photo,
+   erased by erase-all, and **auto-deleted after 7 days** while logged
+   dishes remain — or at end of day if the user enables the default-off
+   **"Auto-clear meal photos at end of day"** toggle, with a **"Clear
+   today's photos"** button for immediate removal). Other targets store
+   the compressed annotated image in the same `meal.photos[]` shape inside
+   the blob; photos are stripped from exports on every target.
 3. **Browser fallback:** `localStorage`; in-memory as last resort.
 
 Legacy data (old sautéed-vegetables lunch gate, earlier local-storage key)
@@ -662,12 +699,13 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    dishes.js (726)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
    bloodwork.js          summary.js  (SummaryChannel)
+   photos.js  (meal photos: list, migration, retention)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
-        photo.js  (meal photo annotate/share, detection-fail flow)
+        photo.js  (multi-photo gallery, annotate/share, detection-fail flow)
         bloodwork.js  (Analyse → Blood)
 ```
 
