@@ -382,20 +382,34 @@ export const DISHES = RAW_DISHES.map(([name, serving, kcal, protein, carbs, fat,
 export const DISH_BY_NAME = new Map(DISHES.map(d => [d.name.toLowerCase(), d]));
 
 // Rough micronutrient estimates per serving, derived from category.
-// iron mg, calcium mg, vitamin C mg, vitamin B12 mcg, vitamin B6 mg, caffeine mg
+// iron/calcium/vitC/magnesium/zinc/potassium/sodium mg, b12/folate/vitA/vitK2
+// mcg, b6/vitE mg, vitD IU, epa/dha mg, collagen g, caffeine mg.
+// A null value means "unknown for this category" (e.g. vitamin D in a generic
+// meat/fish dish, EPA/DHA unless it is oily fish): totals then show as a
+// partial estimate with a gap note instead of an invented number. A dish may
+// carry its own optional `micros` object (custom/learned dishes, or named
+// overrides below) — known fields win, missing fields stay unknown.
 const MICRO_BY_CATEGORY = {
-  veg:   { iron: 1.6, calcium: 55, vitC: 22, b12: 0,    b6: 0.18, caffeine: 0 },
-  dal:   { iron: 2.4, calcium: 45, vitC: 4,  b12: 0,    b6: 0.15, caffeine: 0 },
-  grain: { iron: 1.2, calcium: 25, vitC: 1,  b12: 0,    b6: 0.08, caffeine: 0 },
-  dairy: { iron: 0.2, calcium: 210, vitC: 1, b12: 0.9,  b6: 0.07, caffeine: 0 },
-  egg:   { iron: 1.1, calcium: 35, vitC: 0,  b12: 1.1,  b6: 0.12, caffeine: 0 },
-  meat:  { iron: 2.2, calcium: 25, vitC: 1,  b12: 2.4,  b6: 0.45, caffeine: 0 },
-  fruit: { iron: 0.4, calcium: 25, vitC: 38, b12: 0,    b6: 0.06, caffeine: 0 },
-  nut:   { iron: 0.9, calcium: 35, vitC: 1,  b12: 0,    b6: 0.08, caffeine: 0 },
-  snack: { iron: 0.8, calcium: 30, vitC: 2,  b12: 0.1,  b6: 0.06, caffeine: 0 },
-  sweet: { iron: 0.5, calcium: 45, vitC: 1,  b12: 0.3,  b6: 0.03, caffeine: 0 },
-  drink: { iron: 0.2, calcium: 60, vitC: 6,  b12: 0.3,  b6: 0.03, caffeine: 0 },
+  veg:   { iron: 1.6, calcium: 55, vitC: 22, b12: 0,    b6: 0.18, caffeine: 0, vitD: 0,    vitK2: 0,    magnesium: 35, zinc: 0.5, potassium: 350, sodium: 120, folate: 60,  vitA: 180, vitE: 0.8, epa: 0,    dha: 0,    collagen: 0 },
+  dal:   { iron: 2.4, calcium: 45, vitC: 4,  b12: 0,    b6: 0.15, caffeine: 0, vitD: 0,    vitK2: 0,    magnesium: 55, zinc: 1.0, potassium: 450, sodium: 150, folate: 90,  vitA: 20,  vitE: 0.4, epa: 0,    dha: 0,    collagen: 0 },
+  grain: { iron: 1.2, calcium: 25, vitC: 1,  b12: 0,    b6: 0.08, caffeine: 0, vitD: 0,    vitK2: 0,    magnesium: 30, zinc: 0.8, potassium: 150, sodium: 80,  folate: 25,  vitA: 5,   vitE: 0.3, epa: 0,    dha: 0,    collagen: 0 },
+  dairy: { iron: 0.2, calcium: 210, vitC: 1, b12: 0.9,  b6: 0.07, caffeine: 0, vitD: null, vitK2: null, magnesium: 25, zinc: 0.9, potassium: 320, sodium: 110, folate: 12,  vitA: 90,  vitE: 0.2, epa: 0,    dha: 0,    collagen: 0 },
+  egg:   { iron: 1.1, calcium: 35, vitC: 0,  b12: 1.1,  b6: 0.12, caffeine: 0, vitD: 40,   vitK2: null, magnesium: 12, zinc: 0.7, potassium: 130, sodium: 140, folate: 45,  vitA: 160, vitE: 0.6, epa: null, dha: null, collagen: 0 },
+  meat:  { iron: 2.2, calcium: 25, vitC: 1,  b12: 2.4,  b6: 0.45, caffeine: 0, vitD: null, vitK2: null, magnesium: 30, zinc: 2.5, potassium: 380, sodium: 220, folate: 15,  vitA: 30,  vitE: 0.4, epa: null, dha: null, collagen: null },
+  fruit: { iron: 0.4, calcium: 25, vitC: 38, b12: 0,    b6: 0.06, caffeine: 0, vitD: 0,    vitK2: 0,    magnesium: 20, zinc: 0.2, potassium: 320, sodium: 5,   folate: 35,  vitA: 60,  vitE: 0.5, epa: 0,    dha: 0,    collagen: 0 },
+  nut:   { iron: 0.9, calcium: 35, vitC: 1,  b12: 0,    b6: 0.08, caffeine: 0, vitD: 0,    vitK2: 0,    magnesium: 60, zinc: 0.9, potassium: 200, sodium: 40,  folate: 30,  vitA: 2,   vitE: 2.5, epa: 0,    dha: 0,    collagen: 0 },
+  snack: { iron: 0.8, calcium: 30, vitC: 2,  b12: 0.1,  b6: 0.06, caffeine: 0, vitD: null, vitK2: null, magnesium: 25, zinc: 0.6, potassium: 180, sodium: 320, folate: 20,  vitA: 25,  vitE: 0.8, epa: 0,    dha: 0,    collagen: 0 },
+  sweet: { iron: 0.5, calcium: 45, vitC: 1,  b12: 0.3,  b6: 0.03, caffeine: 0, vitD: null, vitK2: null, magnesium: 15, zinc: 0.4, potassium: 120, sodium: 60,  folate: 8,   vitA: 60,  vitE: 0.3, epa: 0,    dha: 0,    collagen: 0 },
+  drink: { iron: 0.2, calcium: 60, vitC: 6,  b12: 0.3,  b6: 0.03, caffeine: 0, vitD: null, vitK2: null, magnesium: 15, zinc: 0.3, potassium: 180, sodium: 50,  folate: 10,  vitA: 40,  vitE: 0.2, epa: 0,    dha: 0,    collagen: 0 },
 };
+// Named per-serving overrides where a category estimate would mislead badly
+// (well-known standout values only; still rough estimates).
+const MICROS_BY_NAME = {
+  "ragi roti": { calcium: 260, iron: 2.5 }, "ragi mudde": { calcium: 300, iron: 2.8 },
+  "ragi dosa": { calcium: 220 }, "salmon, grilled": { vitD: 600, epa: 900, dha: 1400, b12: 4 },
+};
+export const MICRO_KEYS = ["iron", "calcium", "vitC", "b12", "b6", "caffeine", "vitD", "vitK2",
+  "magnesium", "zinc", "potassium", "sodium", "folate", "vitA", "vitE", "epa", "dha", "collagen"];
 const CAFFEINE_BY_NAME = {
   "coffee with milk (sugar-free)": 80, "tea with milk (sugar-free)": 40,
   "black coffee (sugar-free)": 95, "black tea (sugar-free)": 45,
@@ -404,14 +418,27 @@ const CAFFEINE_BY_NAME = {
   "cold coffee": 90, "matcha latte": 60, "hot chocolate": 15,
 };
 
+// Nutrition for a dish at N servings. Unknown micros contribute 0 to the
+// numeric total and are listed in `_unknown` so the UI can show the total as
+// a partial estimate (a gap) rather than a made-up exact figure.
 export function dishNutrition(dish, servings = 1) {
-  const micro = MICRO_BY_CATEGORY[dish.category] || MICRO_BY_CATEGORY.veg;
-  const caffeine = CAFFEINE_BY_NAME[dish.name.toLowerCase()] ?? micro.caffeine;
-  const scale = (v) => v * servings;
-  return {
-    kcal: scale(dish.kcal), protein: scale(dish.protein), carbs: scale(dish.carbs),
-    fat: scale(dish.fat), fibre: scale(dish.fibre), gl: scale(dish.gl),
-    iron: scale(micro.iron), calcium: scale(micro.calcium), vitC: scale(micro.vitC),
-    b12: scale(micro.b12), b6: scale(micro.b6), caffeine: scale(caffeine),
+  if (!dish) return { _unknown: [...MICRO_KEYS] };
+  const category = MICRO_BY_CATEGORY[dish.category] || MICRO_BY_CATEGORY.veg;
+  const own = dish.micros && typeof dish.micros === "object" ? dish.micros : null;
+  const named = MICROS_BY_NAME[dish.name.toLowerCase()] || null;
+  const caffeine = CAFFEINE_BY_NAME[dish.name.toLowerCase()];
+  const out = {
+    kcal: dish.kcal * servings, protein: dish.protein * servings,
+    carbs: dish.carbs * servings, fat: dish.fat * servings,
+    fibre: dish.fibre * servings, gl: dish.gl * servings, _unknown: [],
   };
+  for (const k of MICRO_KEYS) {
+    // A custom dish with its own micros: missing field = unknown, not the
+    // category guess. Built-in dishes: named override, then category.
+    let v = own ? (own[k] ?? null) : (named?.[k] ?? category[k]);
+    if (k === "caffeine" && caffeine != null) v = caffeine;
+    if (v == null) { out[k] = 0; out._unknown.push(k); }
+    else out[k] = v * servings;
+  }
+  return out;
 }
