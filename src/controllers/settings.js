@@ -2,8 +2,9 @@
 import { DEFAULT_SETTINGS } from "../models/constants.js";
 import { allSupplements, sanitizeCustomSupplements } from "../models/supplements.js";
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
+import { clearDayPhotos, entriesWithoutPhotos } from "../models/photos.js";
 export function createSettingsController(ctx) {
-  const { $, LEGACY_KEY, STORAGE_KEY, addDays, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
+  const { $, LEGACY_KEY, STORAGE_KEY, addDays, emptyDay, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
   function syncMeasurementCheckbox() {
     const on = ctx.state.settings.includeMeasurementsInSummary === true;
     for (const id of ["includeMeasurements", "setIncludeMeasurements"]) {
@@ -41,6 +42,9 @@ export function createSettingsController(ctx) {
     $("setMilestoneNotifications").checked = ctx.state.settings.milestoneNotifications !== false;
     $("setIncludeMeasurements").checked = ctx.state.settings.includeMeasurementsInSummary === true;
     syncMeasurementCheckbox();
+    const setAutoClear = $("setAutoClearMealPhotos");
+    if (setAutoClear) setAutoClear.checked =
+      ctx.state.settings.autoClearMealPhotosDaily === true;
     const setRuns = $("setIncludeRuns");
     if (setRuns) setRuns.checked = ctx.state.settings.includeRunsInSummary === true;
     syncRunCheckbox();
@@ -129,6 +133,7 @@ export function createSettingsController(ctx) {
       milestoneNotifications: $("setMilestoneNotifications").checked,
       includeMeasurementsInSummary: $("setIncludeMeasurements").checked,
       includeRunsInSummary: $("setIncludeRuns")?.checked === true,
+      autoClearMealPhotosDaily: $("setAutoClearMealPhotos")?.checked === true,
       goals: {
         stepsGoal: Math.max(0, +$("setStepsGoal").value || 5000),
         hotWaterGoal: Math.max(0, +$("setHotWaterGoal").value || 2),
@@ -199,9 +204,25 @@ export function createSettingsController(ctx) {
       sendAnalyse.textContent = `✨ Analyse day with ${analyseName()}`;
       bindAnalyseButtons(document);
     }
+    const clearPhotosBtn = $("clearTodayPhotosBtn");
+    if (clearPhotosBtn) clearPhotosBtn.onclick = () => {
+      const removed = clearDayPhotos(day());
+      changed();
+      const msg = $("clearTodayPhotosMessage");
+      if (msg) msg.textContent = removed
+        ? `Removed ${removed} photo${removed === 1 ? "" : "s"} from today — logged dishes stay.`
+        : "No meal photos today.";
+    };
+    const autoClearToggle = $("setAutoClearMealPhotos");
+    if (autoClearToggle) autoClearToggle.onchange = async () => {
+      ctx.state.settings.autoClearMealPhotosDaily = autoClearToggle.checked === true;
+      try { await persist(); } catch { /* preference applies this session */ }
+      renderAll(); // photo sections prune previous days when this is on
+    };
     $("csvBtn").onclick = csvExport;
     $("backupBtn").onclick = () => download("daily-accountability-backup.json",
-      JSON.stringify({ version: 4, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }, null, 2), "application/json");
+      // Photos never leave the user's own storage in an export.
+      JSON.stringify({ version: 5, settings: ctx.state.settings, entries: entriesWithoutPhotos(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }, null, 2), "application/json");
     $("importInput").onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       try {
