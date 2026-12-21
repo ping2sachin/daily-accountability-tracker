@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
   includeMeasurementsInSummary: false, // consent: measurements in buddy summary ONLY if ticked
   includeRunsInSummary: false, // consent: run distance/pace in buddy summary ONLY if ticked (never route)
+  autoClearMealPhotosDaily: false, // opt-in: previous days' meal photos deleted on app open/new day (7-day auto-delete always applies)
   measurementUnit: "cm", // "cm" | "inches" — display only; stored in cm
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
 };
