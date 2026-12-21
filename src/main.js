@@ -17,6 +17,8 @@ import { createAnalyseView } from "./views/analyse.js";
 import { createSettingsController } from "./controllers/settings.js";
 import { createRunTracker } from "./controllers/run.js";
 import { createBodyTracker } from "./controllers/body.js";
+import { createPhotoController } from "./controllers/photo.js";
+import { createBloodWorkController } from "./controllers/bloodwork.js";
 import { assertStorageAdapter, assertDishRepository } from "./interfaces/contracts.js";
 
 const registry = {};
@@ -35,7 +37,8 @@ const LATE = ["renderAll","renderDashboard","renderChecklist","changed","persist
   "runSummaryLine","runCard","renderRunAnalysis","bindRunAnalysis","sanitizeRuns",
   "sanitizeMeasurements","measurementsFromEntries","measurementDue","waistHipRatio","fmtLen",
   "measurementsSummaryText","measurementSummaryLine","renderBodyAnalysis","bindBodyAnalysis",
-  "weightSourceLabel","saveManualWeight","zeroNutrition","addNutrition"];
+  "weightSourceLabel","saveManualWeight","zeroNutrition","addNutrition",
+  "mealPhotoSection","renderBloodAnalysis","bindBloodAnalysis","renderSupplementSettings"];
 for (const name of LATE) ctx[name] = (...args) => registry[name](...args);
 Object.defineProperty(ctx, "storage", { get: () => registry.storage });
 Object.defineProperty(ctx, "STORAGE_KEY", { get: () => registry.STORAGE_KEY });
@@ -70,6 +73,8 @@ assertStorageAdapter(storageSvc.storage);
 register(createDashboardView(ctx));
 register(createAnalyseView(ctx));
 register(createTodayView(ctx));
+register(createPhotoController(ctx));
+register(createBloodWorkController(ctx));
 register(createSummaryService(ctx));
 register(createSettingsController(ctx));
 ctx.runTracker = register(createRunTracker(ctx));
