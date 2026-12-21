@@ -323,10 +323,12 @@ and calculated by Muse and added here automatically with a source note
 Claude/browser target custom dishes are manual-only, with user-entered
 values.
 
-## Analyse (Day / Week / Month / Body / Run / Blood tabs)
+## Analyse (Day / Week / Month / Body / Run tabs)
 
-The Analyse tab (bottom bar: Today / Analyse / Send / Settings) has a
-segmented **Day | Week | Month | Body | Run | Blood** control. All figures are rough food-based
+The Analyse tab (bottom bar: Today / Analyse / Lab / Send / Settings) has a
+segmented **Day | Week | Month | Body | Run** control. Lab reports have
+their own top-level **Lab** tab (see *Lab reports* below); Analyse shows a
+small link card to it, and an old `blood` subtab value falls back to Day. All figures are rough food-based
 estimates, labelled as such, never medical advice. Averages count only days
 with logged food (kcal > 0); completion averages count days with an entry.
 Unlogged days are shown as gaps, never invented. Every tab has an **Analyse with Muse** button for that period (Analyse
@@ -388,7 +390,7 @@ high ≥ 20 (scaled by reference limit ÷ 100).
   reference with food tips and "discuss with your doctor" framing and an
   iron-testing caution. Vitamin D/K2/EPA/DHA estimates are partial and
   include logged supplements. No doses.
-- **Blood** (private blood work): see *Blood work* below.
+- **Lab reports** are not an Analyse subtab: see the top-level Lab tab below.
 
 ## Supplements
 
@@ -412,12 +414,13 @@ stay readable by name but contribute no nutrients (unknown, not invented).
 Supplement names/strengths never go to the buddy — the summary shows only
 the tick. Follow-the-label / discuss-with-your-doctor framing throughout.
 
-## Blood work (private)
+## Lab reports (private, top-level Lab tab)
 
 Generic, private record-keeping — **never sent to the buddy**, never in
 summaries or photo shares, no diagnosis. The app asks **"Have you had
 recent blood work?"** (Today nudge card when nothing is recorded or the
-next test is due/overdue; snoozable 30 days) and Analyse → **Blood** holds:
+next test is due/overdue; snoozable 30 days, button opens the Lab tab) and
+the dedicated **Lab** dashboard tab (between Analyse and Send) holds:
 
 - **Add a report:** date, optional **photo/PDF upload placeholder** (the
   reference/Claude/browser build keeps only the file name and asks for
@@ -431,6 +434,18 @@ next test is due/overdue; snoozable 30 days) and Analyse → **Blood** holds:
 - **Latest markers** across reports, with values outside the range
   commonly printed on lab reports flagged only as "low/high vs common lab
   range — discuss with your doctor" (the user's own lab range wins).
+- **Overview cards:** latest report date (and reports on file), markers
+  recorded (n of 13), count outside the common range, next test due.
+- **Marker dashboard:** one card per marker — latest value + unit + date,
+  the common reference range text derived from the marker's low/high
+  bounds (labelled as the commonly printed range; the lab's own range
+  wins), out-of-range flag where applicable, and the trend across reports
+  (sparkline, dated value series, delta vs the previous report; direction
+  is descriptive only, never good/bad). Flagged markers sort first.
+- **Supplements vs markers:** supplements logged in the last 30 logged
+  days (name, days logged, last date) lined up against their related
+  markers' latest values/flags. Side-by-side record-keeping only — no
+  claim a supplement changed a value, no dosing advice.
 - **Next-test due:** latest report date + a configurable interval
   (**3, 6 or 12 months**, default 6); status ok / due-soon (within a
   month) / overdue drives the Today nudge.
@@ -706,7 +721,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
         photo.js  (multi-photo gallery, annotate/share, detection-fail flow)
-        bloodwork.js  (Analyse → Blood)
+        bloodwork.js  (Lab dashboard tab)
 ```
 
 Rules:
