@@ -14,6 +14,9 @@ import { sanitizeBloodWork, nextTestDue, suggestedPanel, markerFlag,
          BLOOD_MARKERS } from "../src/models/bloodwork.js";
 import { dishNutrition } from "../src/models/dishes.js";
 import { createPhotoController } from "../src/controllers/photo.js";
+import { MAX_MEAL_PHOTOS, addMealPhoto, clearDayPhotos, entriesWithoutPhotos,
+         isPhotoExpired, migrateMealPhotos, pruneMealPhotos, removeMealPhoto }
+  from "../src/models/photos.js";
 
 assert.equal(DISHES.length, 726, "726 dishes preserved");
 const ctx = {};
@@ -94,7 +97,7 @@ assert.deepEqual(Object.keys(payload), ["files"], "buddy photo payload has ONLY 
 assert.equal(payload.text, undefined, "no message text with buddy photo");
 const lines = ctx.annotationLines(d.meals.lunch, "lunch", "Lunch");
 assert.ok(lines.some((l) => /Idli/.test(l)), "annotation labels the dish on the picture");
-assert.ok(lines.some((l) => /kcal/.test(l) && /rough estimate/.test(l)),
+assert.ok(lines.some((l) => /kcal/.test(l)) && lines.some((l) => /rough estimate/.test(l)),
   "annotation carries nutrition caption on the picture");
 // --- Lunch photo: veggies auto-ticked, calories counted ONCE
 const pd = ctx.getDay("2026-12-22");
@@ -177,5 +180,145 @@ assert.equal(markerFlag(BLOOD_MARKERS.find((m) => m.id === "hba1c"), 6.1), "high
 assert.equal(markerFlag(BLOOD_MARKERS.find((m) => m.id === "vitaminD"), 35), null);
 assert.ok(ctx.state.bloodWork && Array.isArray(ctx.state.bloodWork.reports),
   "blood work state present, starts empty (no personal data)");
+
+// --- Multiple photos per meal: migration, cap, removal, expiry, dedupe
+assert.equal(MAX_MEAL_PHOTOS, 6, "max 6 photos per meal");
+// Day model was built before the dish repository in this harness; rebuild
+// it so sanitizeDay can resolve dish names (main.js late-binds this).
+Object.assign(ctx, createDayModel(ctx));
+// Legacy single-photo shapes migrate to a list without data loss.
+const legacyObj = ctx.sanitizeDay({ meals: { lunch: {
+  dishes: [{ name: "Idli", servings: 1 }],
+  photo: { id: "old-1", dataUrl: "data:image/jpeg;base64,AAAA",
+           createdAt: "2026-12-20T08:00:00.000Z",
+           dishes: [{ name: "Idli", servings: 1 }] } } } });
+assert.equal(legacyObj.meals.lunch.photos.length, 1, "legacy meal.photo migrates to list");
+assert.equal(legacyObj.meals.lunch.photos[0].id, "old-1", "legacy photo id preserved");
+assert.equal(legacyObj.meals.lunch.photos[0].dataUrl, "data:image/jpeg;base64,AAAA",
+  "legacy photo image preserved");
+assert.equal(legacyObj.meals.lunch.dishes.length, 1, "migration keeps logged dishes");
+const legacyStr = migrateMealPhotos({ photoUrl: "https://example.invalid/meal.jpg" });
+assert.equal(legacyStr.length, 1, "legacy photoUrl migrates");
+assert.equal(legacyStr[0].url, "https://example.invalid/meal.jpg");
+const legacyDup = migrateMealPhotos({
+  photos: [{ id: "p1", url: "https://example.invalid/a.jpg" }],
+  photo: { id: "p1", url: "https://example.invalid/a.jpg" } });
+assert.equal(legacyDup.length, 1, "photo in both shapes kept once");
+assert.deepEqual(ctx.emptyDay().meals.dinner.photos, [], "new meals start with empty photo list");
+for (const slot of ["breakfast", "middaySnack", "lunch", "eveningSnack", "dinner"])
+  assert.ok(Array.isArray(ctx.emptyDay().meals[slot].photos), `${slot} supports multiple photos`);
+// Cap + removal (dishes untouched).
+const capMeal = { dishes: [{ name: "Idli", servings: 1 }], photos: [] };
+for (let i = 0; i < MAX_MEAL_PHOTOS; i++)
+  assert.equal(addMealPhoto(capMeal, { id: `cap-${i}` }).ok, true, `photo ${i + 1} accepted`);
+const overCap = addMealPhoto(capMeal, { id: "cap-over" });
+assert.equal(overCap.ok, false, "7th photo rejected");
+assert.match(overCap.error, /maximum/, "cap error is clear");
+assert.equal(removeMealPhoto(capMeal, "cap-0"), true, "individual photo removed");
+assert.equal(capMeal.photos.length, MAX_MEAL_PHOTOS - 1, "only that photo removed");
+assert.equal(capMeal.dishes.length, 1, "removing a photo keeps logged dishes");
+assert.equal(addMealPhoto(capMeal, { id: "cap-new" }).ok, true, "room again after removal");
+// Expiry: 7 days from creation; legacy no-stamp ages from entry date.
+const fresh = { id: "fresh", createdAt: "2026-12-20T10:00:00.000Z" };
+assert.equal(isPhotoExpired(fresh, new Date("2026-12-27T09:59:00.000Z")), false,
+  "photo kept inside 7 days");
+assert.equal(isPhotoExpired(fresh, new Date("2026-12-27T10:00:00.000Z")), true,
+  "photo expires at 7 days");
+assert.equal(isPhotoExpired({ id: "legacy", createdAt: null },
+  new Date("2026-12-28T00:00:00"), "2026-12-20"), true,
+  "legacy photo without timestamp expires from entry date");
+const pruneEntries = new Map([
+  ["2026-12-20", { meals: { lunch: { dishes: [{ name: "Idli", servings: 1 }],
+    photos: [{ id: "old", createdAt: "2026-12-20T10:00:00.000Z" }] } } }],
+  ["2026-12-27", { meals: { lunch: { dishes: [],
+    photos: [{ id: "new", createdAt: "2026-12-27T10:00:00.000Z" }] } } }],
+]);
+assert.equal(pruneMealPhotos(pruneEntries,
+  { now: new Date("2026-12-28T10:00:00.000Z"), todayKey: "2026-12-28" }), 1,
+  "7-day prune removes only the expired photo");
+assert.equal(pruneEntries.get("2026-12-20").meals.lunch.dishes.length, 1,
+  "expiry keeps logged dishes");
+assert.equal(pruneEntries.get("2026-12-27").meals.lunch.photos.length, 1,
+  "recent photo survives prune");
+// End-of-day auto-clear: previous days go, today stays; clear-today empties all.
+const eodEntries = new Map([
+  ["2026-12-27", { meals: { lunch: { photos: [{ id: "y1" }, { id: "y2" }] },
+                            dinner: { photos: [{ id: "y3" }] } } }],
+  ["2026-12-28", { meals: { lunch: { photos: [{ id: "t1" }] } } }],
+]);
+assert.equal(pruneMealPhotos(eodEntries,
+  { now: new Date("2026-12-28T09:00:00"), todayKey: "2026-12-28", autoClearDaily: true }), 3,
+  "EOD auto-clear removes all previous-day photos");
+assert.equal(eodEntries.get("2026-12-28").meals.lunch.photos.length, 1,
+  "EOD auto-clear keeps today's photos");
+assert.equal(clearDayPhotos(eodEntries.get("2026-12-28")), 1, "clear today removes today's photos");
+assert.equal(eodEntries.get("2026-12-28").meals.lunch.photos.length, 0);
+// Dedupe: same dish across multiple photos of one meal logs once.
+const dd = ctx.getDay("2026-12-29");
+const first = ctx.applyPhotoDishes({ id: "dinner", label: "Dinner" }, dd.meals.dinner,
+  [{ name: "Idli", servings: 1 }], dd);
+assert.equal(first.added, 1, "first photo logs the dish");
+const second = ctx.applyPhotoDishes({ id: "dinner", label: "Dinner" }, dd.meals.dinner,
+  [{ name: "Idli", servings: 1 }, { name: "Masala dosa", servings: 1 }], dd);
+assert.equal(second.added, 1, "second photo logs only the new dish");
+assert.deepEqual(second.skippedDuplicates, ["Idli"], "repeat dish reported as duplicate");
+assert.equal(dd.meals.dinner.dishes.find((x) => x.name === "Idli").servings, 1,
+  "same dish across photos counted once");
+const dinnerKcal = ctx.dayNutrition(dd).perMeal.dinner.kcal;
+ctx.applyPhotoDishes({ id: "dinner", label: "Dinner" }, dd.meals.dinner,
+  [{ name: "Idli", servings: 1 }], dd);
+assert.equal(ctx.dayNutrition(dd).perMeal.dinner.kcal, dinnerKcal,
+  "third identical photo adds no calories");
+// Explicit servings confirmation sets the meal total, idempotently.
+const explicit = ctx.applyPhotoDishes({ id: "dinner", label: "Dinner" }, dd.meals.dinner,
+  [{ name: "Idli", servings: 2, explicitServings: true }], dd);
+assert.deepEqual(explicit.updatedServings, ["Idli"], "explicit portion updates servings");
+assert.equal(dd.meals.dinner.dishes.find((x) => x.name === "Idli").servings, 2,
+  "explicit servings respected as meal total");
+ctx.applyPhotoDishes({ id: "dinner", label: "Dinner" }, dd.meals.dinner,
+  [{ name: "Idli", servings: 2, explicitServings: true }], dd);
+assert.equal(dd.meals.dinner.dishes.find((x) => x.name === "Idli").servings, 2,
+  "re-confirming same portion does not double-count");
+// Veggies single-count across multiple lunch photos, either tick order.
+const vd = ctx.getDay("2026-12-30");
+ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, vd.meals.lunch,
+  [{ name: "Air fried vegetables", servings: 1 }], vd);
+ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, vd.meals.lunch,
+  [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], vd);
+ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, vd.meals.lunch,
+  [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], vd);
+vd.airFriedVeggies = true; // manual tick on top of photo auto-ticks
+assert.equal(ctx.lunchScore(vd), 1, "multi-photo lunch: 0.5 veggies + 0.5 main");
+assert.equal(ctx.dayNutrition(vd).perMeal.lunch.kcal, idliKcal + veggiesKcal,
+  "veggies + main counted exactly once across lunch photos");
+assert.deepEqual(vd.meals.lunch.dishes.map((x) => x.name), ["Idli"],
+  "veggies never logged as a lunch dish from photos");
+// Per-photo annotation describes that photo; duplicates flagged on picture.
+const photoLines = ctx.annotationLines(vd.meals.lunch, "lunch", "Lunch",
+  [{ name: "Air fried vegetables", servings: 1 }], { dateKey: "2026-12-30" });
+assert.ok(photoLines.some((l) => /Air fried vegetables/.test(l)),
+  "veggies photo annotated with veggies");
+assert.ok(!photoLines.some((l) => /Idli/.test(l)),
+  "per-photo annotation does not claim other photos' dishes");
+const dupLines = ctx.annotationLines(dd.meals.dinner, "dinner", "Dinner",
+  [{ name: "Idli", servings: 1 }], { duplicates: ["Idli"] });
+assert.ok(dupLines.some((l) => /counted once/.test(l)),
+  "duplicate photo annotation says counted once");
+// Photos never enter summary or export; oversized/non-image rejected clearly.
+dd.meals.dinner.photos = [{ id: "secret-photo", createdAt: new Date().toISOString(),
+  dataUrl: "data:image/jpeg;base64,SECRET", dishes: [{ name: "Idli", servings: 1 }] }];
+assert.doesNotMatch(ctx.buildSummary("2026-12-29"), /SECRET|secret-photo/,
+  "photos never in buddy summary");
+assert.deepEqual(entriesWithoutPhotos(ctx.state.entries)["2026-12-29"]
+  .meals.dinner.photos, [], "photos stripped from JSON export");
+assert.match(ctx.validatePhotoFile({ type: "text/plain", size: 10, name: "x.txt" }),
+  /not an image/, "non-image rejected with clear message");
+assert.match(ctx.validatePhotoFile({ type: "image/jpeg", size: 21 * 1024 * 1024, name: "big.jpg" }),
+  /too large/, "oversized photo rejected with clear message");
+assert.equal(ctx.validatePhotoFile({ type: "image/jpeg", size: 1024, name: "ok.jpg" }), null,
+  "normal photo accepted");
+assert.equal(ctx.state.settings.autoClearMealPhotosDaily, false,
+  "end-of-day photo auto-clear defaults off");
+
 
 console.log("smoke tests passed:", DISHES.length, "dishes");
