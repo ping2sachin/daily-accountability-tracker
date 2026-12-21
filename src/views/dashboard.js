@@ -2,12 +2,14 @@
 import { MEALS } from "../models/constants.js";
 export function createDashboardView(ctx) {
   const { $, esc, goals, mealNutrition, round } = ctx;
-  function barRow(label, value, reference, unit, invert = false) {
+  // note: optional source split ("food X + supplements Y"); gap: value is a
+  // partial estimate because some foods have unknown amounts (shown as ≥).
+  function barRow(label, value, reference, unit, invert = false, note = "", gap = false) {
     const pct = reference ? Math.min(100, (value / reference) * 100) : 0;
     const cls = invert ? (value > reference ? "low" : "") : pct >= 90 ? "" : pct >= 60 ? "mid" : "low";
-    return `<div class="bar-row"><span>${esc(label)}</span>
+    return `<div class="bar-row"><span>${esc(label)}${note ? `<br><span class="muted small-text">${esc(note)}</span>` : ""}</span>
       <div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
-      <span>${round(value, value < 10 ? 1 : 0)} / ${reference} ${esc(unit)}</span></div>`;
+      <span>${gap ? "≥" : ""}${round(value, value < 10 ? 1 : 0)} / ${reference} ${esc(unit)}</span></div>`;
   }
   function glCurveSvg(d) {
     const points = [];
