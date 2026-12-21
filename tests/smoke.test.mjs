@@ -11,7 +11,10 @@ import { createSummaryService } from "../src/services/summary.js";
 import { SUPPLEMENT_CATALOG, allSupplements, supplementLogNutrition,
          sanitizeCustomSupplements } from "../src/models/supplements.js";
 import { sanitizeBloodWork, nextTestDue, suggestedPanel, markerFlag,
+         referenceRangeText, markerSeries, markerTrend,
          BLOOD_MARKERS } from "../src/models/bloodwork.js";
+import { createBloodWorkController } from "../src/controllers/bloodwork.js";
+import { readFileSync } from "node:fs";
 import { dishNutrition } from "../src/models/dishes.js";
 import { createPhotoController } from "../src/controllers/photo.js";
 import { MAX_MEAL_PHOTOS, addMealPhoto, clearDayPhotos, entriesWithoutPhotos,
@@ -180,6 +183,56 @@ assert.equal(markerFlag(BLOOD_MARKERS.find((m) => m.id === "hba1c"), 6.1), "high
 assert.equal(markerFlag(BLOOD_MARKERS.find((m) => m.id === "vitaminD"), 35), null);
 assert.ok(ctx.state.bloodWork && Array.isArray(ctx.state.bloodWork.reports),
   "blood work state present, starts empty (no personal data)");
+// Lab dashboard helpers: reference ranges, series, trends (generic values).
+const byId = Object.fromEntries(BLOOD_MARKERS.map((m) => [m.id, m]));
+assert.equal(referenceRangeText(byId.calcium), "8.5-10.5 mg/dL", "two-sided range text");
+assert.equal(referenceRangeText(byId.vitaminD), "≥ 20 ng/mL", "low-only range text");
+assert.equal(referenceRangeText(byId.hba1c), "≤ 5.7 %", "high-only range text");
+const bw2 = sanitizeBloodWork({ intervalMonths: 6, reports: [
+  { date: "2026-07-15", markers: { vitaminD: 28, hba1c: 5.9 } },
+  { date: "2026-01-15", markers: { vitaminD: 12 } },
+]});
+assert.deepEqual(markerSeries(bw2, "vitaminD"),
+  [{ date: "2026-01-15", value: 12 }, { date: "2026-07-15", value: 28 }],
+  "marker series across reports, oldest first");
+const trend = markerTrend(bw2, "vitaminD");
+assert.equal(trend.delta, 16, "trend delta vs previous report");
+assert.equal(trend.direction, "up", "trend direction descriptive only");
+assert.equal(markerTrend(bw2, "hba1c").delta, null, "single value has no delta");
+assert.deepEqual(markerSeries(bw2, "zinc"), [], "unrecorded marker series empty");
+// Lab is a top-level tab; Analyse no longer has a Blood subtab.
+const indexHtml = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+assert.match(indexHtml, /data-tab="lab"/, "top-level Lab tab in tab bar");
+assert.match(indexHtml, /id="tab-lab"/, "Lab tab section present");
+assert.match(indexHtml, /id="labRoot"/, "Lab dashboard root present");
+assert.doesNotMatch(indexHtml, /data-analysis-tab="blood"/,
+  "no Blood segmented button under Analyse");
+for (const sub of ["day", "week", "month", "body", "run"])
+  assert.match(indexHtml, new RegExp(`data-analysis-tab="${sub}"`),
+    `Analyse keeps ${sub} subtab`);
+// Lab dashboard renders (string render, no DOM): overview, flagged marker
+// with range + trend, supplements vs markers, add-report, history.
+const labCtx = { ...ctx, changed: () => {}, persist: async () => {},
+  $: () => null };
+labCtx.state = { ...ctx.state, bloodWork: bw2,
+  entries: new Map([["2026-07-20", { supplementLog:
+    [{ id: "vitamin-d3", name: "Vitamin D3", qty: 1 }] }]]) };
+Object.assign(labCtx, createBloodWorkController(labCtx));
+const labHtml = labCtx.renderLabDashboard();
+assert.match(labHtml, /Marker dashboard/, "lab marker dashboard renders");
+assert.match(labHtml, /Outside common range/, "lab overview flagged card");
+assert.match(labHtml, /high vs common lab range/, "out-of-range flag shown");
+assert.match(labHtml, /common range ≥ 20 ng\/mL/, "reference range on marker card");
+assert.match(labHtml, /\+16 ng\/mL vs/, "trend delta vs previous shown");
+assert.match(labHtml, /Supplements vs markers/, "supplement-vs-marker section");
+assert.match(labHtml, /Vitamin D3/, "logged supplement lined up with markers");
+assert.match(labHtml, /Suggested next panel/, "suggested panel in Lab");
+assert.match(labHtml, /id="bloodFile"[^>]*accept="image\/\*,application\/pdf"/,
+  "photo/PDF upload kept");
+assert.match(labHtml, /data-blood-delete=/, "history delete kept");
+assert.match(labHtml, /never sent to your buddy/, "privacy framing in Lab");
+assert.equal(labCtx.renderBloodAnalysis, labCtx.renderLabDashboard,
+  "back-compat alias renders Lab dashboard");
 
 // --- Multiple photos per meal: migration, cap, removal, expiry, dedupe
 assert.equal(MAX_MEAL_PHOTOS, 6, "max 6 photos per meal");
