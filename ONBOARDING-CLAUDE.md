@@ -44,7 +44,7 @@ chat instead — the result must be the same.
 4. **Keep every feature** from SPEC.md: 9 required items with partial credit,
    mandatory air-fried veggies before lunch, optional items excluded from
    the percentage, 700+ dish database with alias-aware search and
-   add-your-own-dish, Analyse Day/Week/Month/Body/Run/Blood tabs (Body = weekly
+   add-your-own-dish, Analyse Day/Week/Month/Body/Run tabs plus the dedicated Lab reports tab (Body = weekly
    weight/tape measurements with body diagram, cm/inches toggle, trends;
    weight is manual entry in Claude/browser copies — no Apple HealthKit
    access — labelled "manual"; Muse copies may sync it from HealthKit),
@@ -82,10 +82,12 @@ chat instead — the result must be the same.
    daily supplements checklist (typical strengths, editable, custom
    addable; nutrients count into totals labelled food vs supplement;
    names/strengths never to the buddy), macro + vitamin + mineral bars
-   vs RDA-ish references with "≥" gaps for unknown micros, and Analyse →
-   Blood (private blood work: recent-blood-work prompt, report photo/PDF
-   placeholder + manual markers, next-test due 3/6/12 months, suggested
-   panel; never sent to the buddy, no diagnosis).
+   vs RDA-ish references with "≥" gaps for unknown micros, and the
+   dedicated Lab tab (private lab dashboard: overview, marker cards vs
+   commonly printed reference ranges with flags and trends, supplements
+   vs markers, recent-blood-work prompt, report photo/PDF placeholder +
+   manual markers, next-test due 3/6/12 months, suggested panel, history;
+   never sent to the buddy, no diagnosis).
 5. **Analyse with Claude (primary, Claude-native):** the Analyse buttons
    read "Analyse … with Claude" and call Claude from inside the artifact
    (e.g. `window.claude.complete` where available), sending only the period
@@ -116,7 +118,7 @@ chat instead — the result must be the same.
    dish asks the user for its values — no web-research claim), annotates
    the picture, and Send picture to buddy shares the image only;
    supplements tick into Analyse totals labelled food vs supplement;
-   Analyse Day/Week/Month/Body/Run/Blood tabs render with
+   Analyse Day/Week/Month/Body/Run tabs and the Lab dashboard render with
    empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; **measurement consent checkbox unticked
    (default) = no measurement/weight values in the summary, ticked = latest
@@ -188,7 +190,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
         photo.js  (meal photo annotate/share, detection-fail flow)
-        bloodwork.js  (Analyse → Blood)
+        bloodwork.js  (Lab dashboard tab)
 ```
 
 Rules:
