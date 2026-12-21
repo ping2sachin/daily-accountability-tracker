@@ -231,3 +231,14 @@ Rules:
 - Privacy invariants live in services: buddy summaries include
   measurements/runs only with their opt-in checkboxes (default off);
   meal photos and GPS route never enter summaries.
+
+## Contextual Apple Health sync (2026-12-21)
+Sync is per-metric and on-demand only - never bulk. Steps card syncs
+`step_count` for today (yesterday max); Weight card syncs latest
+`body_mass` with <=30-day lookback; workout/HR syncs only when attaching
+to a finished run. Long lookbacks (180d) caused incomplete coverage and
+huge device backfills. Per-metric last-sync cache: skip if <15 min old
+unless forced. Completion updates only that card in place - no full app
+refresh/reload; tab, scroll and form state are preserved. Per-card
+spinner, last-synced time and inline error. Manual entries never
+overwritten. See `src/services/health.js`.
