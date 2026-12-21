@@ -44,7 +44,7 @@ chat instead — the result must be the same.
 4. **Keep every feature** from SPEC.md: 9 required items with partial credit,
    mandatory air-fried veggies before lunch, optional items excluded from
    the percentage, 700+ dish database with alias-aware search and
-   add-your-own-dish, Analyse Day/Week/Month/Body/Run tabs (Body = weekly
+   add-your-own-dish, Analyse Day/Week/Month/Body/Run/Blood tabs (Body = weekly
    weight/tape measurements with body diagram, cm/inches toggle, trends;
    weight is manual entry in Claude/browser copies — no Apple HealthKit
    access — labelled "manual"; Muse copies may sync it from HealthKit),
@@ -55,20 +55,29 @@ chat instead — the result must be the same.
    user ticks the consent checkbox** by the preview, default off),
    CSV/JSON export-import, settings starting
    blank/default. No personal data, phone numbers or links baked in.
-   **Meal photo snap is Muse-exclusive:** every meal card keeps the
-   "📷 Snap meal · Muse exclusive" button from the reference code, but in
-   the Claude artifact (and plain browser) it is an **explanatory
-   placeholder only** — tapping it explains that snap/upload-and-auto-log,
-   annotated meal images and the separate per-meal **Send picture to
-   buddy** button live in the user's Muse copy (where photos auto-delete
-   after 7 days and are never part of the daily summary) and that here the
-   meal is logged with search or quick chips. Do **not** implement camera
-   capture, photo upload, image analysis/annotation or picture-sending in
-   the Claude artifact, and do not promise it. Likewise there is no
-   dish-correction learning here: a dish missing from the database is
-   added only as a **manual custom dish with user-entered values** — do
-   not claim web research or auto-calculated nutrition for new dishes on
-   this target (that learning loop is Muse-only).
+   **Meal photo flow (generic; AI detection is Muse-exclusive):** every
+   meal card keeps the "📷 Snap / upload meal photo" button from the
+   reference code. In the Claude artifact (and plain browser) there is no
+   photo AI, so the flow is the **detection-fail path**: snap/upload a
+   photo, the app shows it and asks **"What's the dish?"**, the user
+   picks/types the dish, it is logged, the picture is annotated on a
+   canvas (labels, portions, nutrition caption on the image), and the
+   separate per-meal **Send picture to buddy** button shares **only that
+   annotated image — no caption or extra text** (Web Share API,
+   download-and-attach fallback), never as part of the daily summary.
+   The photo is kept in memory for the session only here. A dish missing
+   from the database is added only as a **manual custom dish with
+   user-entered values** — do not claim web research or auto-calculated
+   nutrition for new dishes on this target (that learning loop is
+   Muse-only; corrections are still recorded locally).
+   **Supplements + micros + blood work are generic and included here:**
+   daily supplements checklist (typical strengths, editable, custom
+   addable; nutrients count into totals labelled food vs supplement;
+   names/strengths never to the buddy), macro + vitamin + mineral bars
+   vs RDA-ish references with "≥" gaps for unknown micros, and Analyse →
+   Blood (private blood work: recent-blood-work prompt, report photo/PDF
+   placeholder + manual markers, next-test due 3/6/12 months, suggested
+   panel; never sent to the buddy, no diagnosis).
 5. **Analyse with Claude (primary, Claude-native):** the Analyse buttons
    read "Analyse … with Claude" and call Claude from inside the artifact
    (e.g. `window.claude.complete` where available), sending only the period
@@ -94,12 +103,12 @@ chat instead — the result must be the same.
    clear guidance and manual run entry works.
 7. **Verify before publishing:** tick items and watch the percentage move;
    lunch main alone shows partial + "Air fried veggies - not had"; search
-   "oats" finds oats upma; every meal card's 📷 Snap meal button shows the
-   Muse-exclusive explanation including annotation + separate Send picture
-   to buddy (no camera/upload/photo AI/annotation/picture-sending here,
-   and a custom dish asks the user for its values — no web-research
-   claim);
-   Analyse Day/Week/Month/Body/Run tabs render with
+   "oats" finds oats upma; every meal card's 📷 Snap / upload button opens
+   the photo flow and asks "What's the dish?" (no photo AI here; a custom
+   dish asks the user for its values — no web-research claim), annotates
+   the picture, and Send picture to buddy shares the image only;
+   supplements tick into Analyse totals labelled food vs supplement;
+   Analyse Day/Week/Month/Body/Run/Blood tabs render with
    empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; **measurement consent checkbox unticked
    (default) = no measurement/weight values in the summary, ticked = latest
@@ -162,14 +171,16 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    constants.js          utils.js                   today.js
    state.js  (AppState)  dish-repository.js         dashboard.js
    day.js                scoring.js                 analyse.js
-   dishes.js (726)       nutrition.js
-                         storage.js  (StorageAdapter)
-                         summary.js  (SummaryChannel)
+   dishes.js (726)       nutrition.js (food vs supplement split)
+   supplements.js        storage.js  (StorageAdapter)
+   bloodwork.js          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
+        photo.js  (meal photo annotate/share, detection-fail flow)
+        bloodwork.js  (Analyse → Blood)
 ```
 
 Rules:
@@ -191,4 +202,6 @@ Rules:
   controller changes.
 - Privacy invariants live in services: buddy summaries include
   measurements/runs only with their opt-in checkboxes (default off);
-  meal photos and GPS route never enter summaries.
+  meal photos, GPS route, blood work and supplement names/strengths never
+  enter summaries; the buddy photo share is the annotated image only,
+  with no extra text.
