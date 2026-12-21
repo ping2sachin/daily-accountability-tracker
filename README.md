@@ -66,23 +66,28 @@ person's copy is independent, which is exactly what keeps the data private.
   missing.
 - Meal quick chips, roti/katori counters, meal times, notes, body weight and
   weekly body measurements, mood, past-day viewing/editing.
-- **📷 Snap a meal photo:** every meal card has a Snap / upload button. In
-  your Muse copy, Muse identifies the dishes and portions, matches them to
+- **📷 Snap meal photos (up to 6 per meal):** every meal card has a Snap /
+  upload button; add several photos at once or one at a time and they show
+  as a thumbnail gallery, each removable individually. In your Muse copy,
+  Muse identifies the dishes and portions in each photo, matches them to
   the dish database, and lets you confirm/edit quantities before saving.
   If detection fails (or in the Claude/browser copy, which has no photo
-  AI), the app shows your photo and asks **"What's the dish?"** — type or
-  pick it and it is logged the same way. Either way the picture itself is
-  **annotated** (dish labels, portions and nutrition caption written on
-  the image), and a separate **Send picture to buddy** button shares
-  **only that annotated picture — no caption and no extra text beyond the
-  image** — only when you tap it, never automatically and never as part of
-  the daily accountability summary. Photos stay only in your own Muse
-  sandbox, are deletable anytime, and **auto-delete after 7 days** (your
-  logged dishes stay; the Claude/browser copy keeps the photo in memory
-  for the session only). Prefer them gone sooner? Turn on **"Auto-clear
-  meal photos at end of day"** in Settings (off by default) and previous
-  days' photos clear automatically, or tap **"Clear today's photos"**
-  anytime. Detection got a dish wrong? Just correct it (or type a dish
+  AI), the app shows each photo and asks **"What's the dish?"** — type or
+  pick it and it is logged the same way. The same dish appearing in
+  several photos of one meal is counted **once** (only an explicitly
+  confirmed different portion changes the servings), and air-fried veggies
+  in any lunch photo auto-tick the mandatory veggies, also counted once.
+  Either way each picture itself is **annotated** (its dish labels,
+  portions and nutrition caption written on the image), compressed before
+  storing, and each photo's separate **Send picture to buddy** button
+  shares **only that annotated picture — no caption and no extra text
+  beyond the image** — only when you tap it, never automatically and never
+  as part of the daily accountability summary. Photos stay only in your
+  own Muse sandbox / Claude account / browser, are removable anytime, and
+  **auto-delete after 7 days** (your logged dishes stay). Prefer them gone
+  sooner? Turn on **"Auto-clear meal photos at end of day"** in Settings
+  (off by default) and previous days' photos clear automatically, or tap
+  **"Clear today's photos"** anytime. Detection got a dish wrong? Just correct it (or type a dish
   that isn't in the database): Muse looks the dish up on the web, works
   out rough calories/protein/carbs/fat/fibre/glycemic load and micros for
   a typical serving, and adds it to **your personal** dish database with
@@ -224,13 +229,13 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    day.js                scoring.js                 analyse.js
    dishes.js (726)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
-   bloodwork.js          summary.js  (SummaryChannel)
+   bloodwork.js  photos.js (meal-photo list/migration/retention)          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
-        photo.js  (meal photo annotate/share, detection-fail flow)
+        photo.js  (multi-photo gallery, annotate/share, detection-fail flow)
         bloodwork.js  (Analyse → Blood)
 ```
 
