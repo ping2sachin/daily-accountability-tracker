@@ -26,7 +26,10 @@ MODULES = [
     "src/services/health.js", "src/main.js",
 ]
 def strip_module_syntax(text):
-    text = re.sub(r'^import\s+.*?;\s*$', "", text, flags=re.MULTILINE)
+    # Imports may span multiple lines (e.g. src/controllers/photo.js);
+    # match from the import keyword to its terminating semicolon.
+    text = re.sub(r'^import\b.*?;\s*$', "", text,
+                  flags=re.MULTILINE | re.DOTALL)
     text = re.sub(r'^export\s+', "", text, flags=re.MULTILINE)
     return text
 def main():
@@ -39,6 +42,10 @@ def main():
             print(f"error: {name} contains closing script tag", file=sys.stderr); return 1
         parts.append(f"// ---- {name} ----\n" + text)
     bundle = "\n".join(parts)
+    leftover = re.findall(r'^(?:import|export)\b.*$', bundle, flags=re.MULTILINE)
+    if leftover:
+        print(f"error: module syntax left in bundle: {leftover[:3]}",
+              file=sys.stderr); return 1
     if any(m in (index + css + bundle).lower() for m in ("createclient", "signinwith", "service_role")):
         print("error: unexpected backend reference", file=sys.stderr); return 1
     html = index.replace('<link rel="stylesheet" href="styles.css">',
