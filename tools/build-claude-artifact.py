@@ -1,75 +1,54 @@
 #!/usr/bin/env python3
-"""Build a single-file Claude artifact from the tracker sources.
+"""Build a single-file Claude artifact from the modular MVC sources.
 
-Inlines styles.css, dishes.js, run.js, body.js and app.js into
- dist/claude-artifact.html so the
-whole app can be pasted/hosted as one Claude artifact. The result has no
-external local references and needs no build step or backend; inside Claude it
-persists per-user data through Claude's artifact storage (window.storage),
-and anywhere else it falls back to browser localStorage.
+Bundles src/ modules in dependency order into dist/claude-artifact.html:
+imports/exports are stripped and factories land in one classic-script scope,
+so the result has no external local references and needs no build step or
+backend. Inside Claude it persists per-user data through Claude's artifact
+storage (window.storage); elsewhere it falls back to browser localStorage.
 
 Usage:  python3 tools/build-claude-artifact.py
 """
-import pathlib
-import re
-import sys
-
+import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "dist" / "claude-artifact.html"
-
-
-def read(name: str) -> str:
-    return (ROOT / name).read_text(encoding="utf-8")
-
-
-def main() -> int:
-    index = read("index.html")
-    css = read("styles.css")
-    dishes = read("dishes.js")
-    run = read("run.js")
-    body = read("body.js")
-    app = read("app.js")
-
-    # dishes.js / run.js / body.js are ES modules in the repo; inline them
-    # as classic scripts (factory names land in scope for app.js).
-    dishes = re.sub(r"^export\s+", "", dishes, flags=re.MULTILINE)
-    run = re.sub(r"^export\s+", "", run, flags=re.MULTILINE)
-    body = re.sub(r"^export\s+", "", body, flags=re.MULTILINE)
-    # app.js imports from the modules above; names are already in scope.
-    app = re.sub(r'^import\s+\{[^}]*\}\s+from\s+"\./(dishes|run|body)\.js";\s*$', "",
-                 app, flags=re.MULTILINE)
-
-    for name, text in [("styles.css", css), ("dishes.js", dishes),
-                       ("run.js", run), ("body.js", body), ("app.js", app)]:
-        if "</script" in text.lower() or "</style" in text.lower():
-            print(f"error: {name} contains a closing tag that breaks inlining",
-                  file=sys.stderr)
-            return 1
-    if any(marker in (index + css + dishes + run + body + app).lower()
-           for marker in ("createclient", "signinwith", "service_role")):
-        print("error: unexpected backend reference in sources", file=sys.stderr)
-        return 1
-
-    html = index.replace(
-        '<link rel="stylesheet" href="styles.css">',
-        "<style>\n" + css + "\n</style>")
-    html = html.replace(
-        '<script type="module" src="app.js"></script>',
-        "<script>\n" + dishes + "\n</script>\n<script>\n" + run
-        + "\n</script>\n<script>\n" + body + "\n</script>\n<script>\n"
-        + app + "\n</script>")
-
+# Dependency order: interfaces -> models -> services -> views -> controllers -> main
+MODULES = [
+    "src/interfaces/contracts.js", "src/models/constants.js", "src/models/dishes.js",
+    "src/models/state.js", "src/services/utils.js", "src/models/day.js",
+    "src/services/dish-repository.js", "src/services/scoring.js",
+    "src/services/nutrition.js", "src/services/storage.js",
+    "src/views/dashboard.js", "src/views/analyse.js", "src/views/today.js",
+    "src/services/summary.js", "src/controllers/settings.js",
+    "src/controllers/run.js", "src/controllers/body.js",
+    "src/services/health.js", "src/main.js",
+]
+def strip_module_syntax(text):
+    text = re.sub(r'^import\s+.*?;\s*$', "", text, flags=re.MULTILINE)
+    text = re.sub(r'^export\s+', "", text, flags=re.MULTILINE)
+    return text
+def main():
+    index = (ROOT / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "styles.css").read_text(encoding="utf-8")
+    parts = []
+    for name in MODULES:
+        text = strip_module_syntax((ROOT / name).read_text(encoding="utf-8"))
+        if "</script" in text.lower():
+            print(f"error: {name} contains closing script tag", file=sys.stderr); return 1
+        parts.append(f"// ---- {name} ----\n" + text)
+    bundle = "\n".join(parts)
+    if any(m in (index + css + bundle).lower() for m in ("createclient", "signinwith", "service_role")):
+        print("error: unexpected backend reference", file=sys.stderr); return 1
+    html = index.replace('<link rel="stylesheet" href="styles.css">',
+                         "<style>\n" + css + "\n</style>")
+    html = html.replace('<script type="module" src="app.js"></script>',
+                        "<script>\n" + bundle + "\n</script>")
     leftovers = re.findall(r'(?:src|href)="(?!data:|https?://|#)[^"]+"', html)
     if leftovers:
-        print(f"error: external local references remain: {leftovers}",
-              file=sys.stderr)
-        return 1
-
+        print(f"error: external local references remain: {leftovers}", file=sys.stderr); return 1
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(html, encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size:,} bytes, self-contained)")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())
