@@ -1,6 +1,9 @@
 // Model constants: default settings, meal definitions, chip mapping, nutrition references.
 export const DEFAULT_SETTINGS = {
   buddyWhatsapp: "", buddyEmail: "", customDishes: [], onboarded: false,
+  supplementStrengths: {}, // { supplementId: strength } user-edited label strengths
+  customSupplements: [],   // user-added supplements (src/models/supplements.js)
+  dishCorrections: [],     // photo/manual dish corrections learned locally (never shared)
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
   includeMeasurementsInSummary: false, // consent: measurements in buddy summary ONLY if ticked
   includeRunsInSummary: false, // consent: run distance/pace in buddy summary ONLY if ticked (never route)
@@ -37,8 +40,14 @@ export const CHIP_DISHES = {
   "Akki roti + sabzi": [["Sabzi (generic)", 1]],
 };
 
+// RDA-ish daily references (ICMR-style, rounded) for the Analyse bars.
+// Labelled in the UI as rough references, not personal targets or advice.
+// vitD IU, vitK2 mcg (vitamin K reference, approximate for K2), magnesium/zinc/
+// potassium/sodium mg, folate/vitA mcg, vitE mg, epaDha mg (combined guide).
 export const REFERENCES = {
-  male:   { kcal: 2100, protein: 60, carbs: 300, fat: 65, fibre: 30, iron: 19, calcium: 1000, vitC: 80, b12: 2.2, b6: 1.9, caffeine: 400, glLimit: 100 },
-  female: { kcal: 1700, protein: 55, carbs: 240, fat: 55, fibre: 25, iron: 29, calcium: 1000, vitC: 65, b12: 2.2, b6: 1.9, caffeine: 400, glLimit: 80 },
+  male:   { kcal: 2100, protein: 60, carbs: 300, fat: 65, fibre: 30, iron: 19, calcium: 1000, vitC: 80, b12: 2.2, b6: 1.9, caffeine: 400, glLimit: 100,
+            vitD: 600, vitK2: 55, magnesium: 340, zinc: 17, potassium: 3500, sodium: 2000, folate: 300, vitA: 1000, vitE: 15, epaDha: 250 },
+  female: { kcal: 1700, protein: 55, carbs: 240, fat: 55, fibre: 25, iron: 29, calcium: 1000, vitC: 65, b12: 2.2, b6: 1.9, caffeine: 400, glLimit: 80,
+            vitD: 600, vitK2: 55, magnesium: 310, zinc: 13, potassium: 3500, sodium: 2000, folate: 300, vitA: 840, vitE: 15, epaDha: 250 },
 };
 
