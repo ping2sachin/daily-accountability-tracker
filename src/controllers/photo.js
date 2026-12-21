@@ -9,6 +9,14 @@
 // deliberately contains no text, title or caption beyond the picture itself.
 // Photos here live in memory for the session only (object URLs); a Muse copy
 // stores them in the user's sandbox with 7-day auto-delete (see SPEC.md).
+//
+// Air-fried veggies from a lunch photo (important): if "Air fried
+// vegetables" is detected/picked in a LUNCH photo it auto-ticks the
+// mandatory-before-lunch veggies item, but its calories count ONCE only.
+// The dish is therefore NOT also logged as a lunch dish: the tick alone
+// contributes one serving to lunch/day nutrition (mealNutrition dedupes
+// even if the dish was also logged manually). Other meal photos add
+// dishes to that meal only and tick nothing else.
 export function createPhotoController(ctx) {
   const { changed, dishByName, esc, mealNutrition, round, sanitizeCustomDishes,
           saveSettings, searchDishes, showCustomDishForm, todayKey } = ctx;
@@ -23,7 +31,13 @@ export function createPhotoController(ctx) {
         (info ? ` (${info.serving})` : ""));
     }
     for (const chip of meal.chips) lines.push(chip);
-    const n = mealNutrition(meal, mealId, mealId === "lunch" && ctx.state && ctx.day().airFriedVeggies);
+    // Veggies ticked (manually or auto-ticked from this photo) appear once
+    // on the picture and once in its nutrition: mealNutrition adds the
+    // serving only when the dish itself is not already logged.
+    const veggiesTicked = mealId === "lunch" && ctx.state && ctx.day().airFriedVeggies;
+    if (veggiesTicked && !meal.dishes.some((d) => /^air fried vegetables$/i.test(d.name)))
+      lines.push("Air fried vegetables (before lunch)");
+    const n = mealNutrition(meal, mealId, veggiesTicked);
     if (n.kcal > 0)
       lines.push(`~${Math.round(n.kcal)} kcal · protein ${round(n.protein, 1)}g · ` +
         `carbs ${round(n.carbs, 1)}g · fat ${round(n.fat, 1)}g · fibre ${round(n.fibre, 1)}g · GL ${round(n.gl, 1)} (rough estimate)`);
@@ -35,6 +49,32 @@ export function createPhotoController(ctx) {
   function buddyPhotoSharePayload(file) {
     return { files: [file] };
   }
+
+  // Single entry point for logging dishes from a photo (detected or picked
+  // in the "What's the dish?" flow). Lunch + "Air fried vegetables":
+  // auto-tick day.airFriedVeggies and do NOT log the dish as well, so its
+  // calories are counted exactly once (via the tick). If it was already
+  // ticked manually, same result: still one serving in the totals.
+  function applyPhotoDishes(def, meal, dishes, dayEntry) {
+    let added = 0, airFriedVeggiesTicked = false;
+    for (const d of dishes || []) {
+      const info = d && dishByName(d.name);
+      if (!info) continue;
+      if (def.id === "lunch" && /^air fried vegetables$/i.test(info.name)) {
+        if (dayEntry) dayEntry.airFriedVeggies = true;
+        airFriedVeggiesTicked = true;
+        continue;
+      }
+      const existing = meal.dishes.find((x) => x.name === info.name);
+      if (existing) existing.servings = round(existing.servings + (d.servings || 1), 2);
+      else meal.dishes.push({ name: info.name, servings: d.servings || 1 });
+      added++;
+    }
+    return { added, airFriedVeggiesTicked };
+  }
+
+  const VEGGIES_NOTE = "Air-fried veggies ticked from your lunch photo — " +
+    "counted once in calories.";
 
   // Dish-correction learning hook: remember what the user corrected/entered
   // (locally, in their own settings; never shared, never sent to the buddy),
@@ -138,6 +178,12 @@ export function createPhotoController(ctx) {
     changed();
   }
 
+  function appendNote(status, text) {
+    const note = document.createElement("p");
+    note.className = "muted small-text"; note.textContent = text;
+    status.appendChild(note);
+  }
+
   async function handlePhoto(def, meal, file, status) {
     status.innerHTML = '<p class="muted small-text">Looking at your photo…</p>';
     // Host detection (Muse copy). Absent/failing detection is a normal path,
@@ -149,20 +195,20 @@ export function createPhotoController(ctx) {
     const usable = Array.isArray(detected)
       ? detected.filter((d) => d && dishByName(d.name)) : [];
     if (usable.length) {
-      for (const d of usable) {
-        const existing = meal.dishes.find((x) => x.name === dishByName(d.name).name);
-        if (existing) existing.servings = round(existing.servings + (d.servings || 1), 2);
-        else meal.dishes.push({ name: dishByName(d.name).name, servings: d.servings || 1 });
+      const { added, airFriedVeggiesTicked } =
+        applyPhotoDishes(def, meal, usable, ctx.day());
+      if (added || airFriedVeggiesTicked) {
+        await finishWithDishes(def, meal, file, status);
+        if (airFriedVeggiesTicked) appendNote(status, VEGGIES_NOTE);
+        return;
       }
-      await finishWithDishes(def, meal, file, status);
-      return;
     }
     askWhatsTheDish(def, meal, file, status);
   }
 
   // Detection-fail flow: show the photo, prompt "What's the dish?", let the
   // user pick a match or type a new dish, then annotate + log.
-  function askWhatsTheDish(def, meal, file, status) {
+  function askWhatsTheDish(def, meal, file, status, noteText) {
     status.innerHTML = "";
     const img = document.createElement("img");
     img.src = URL.createObjectURL(file);
@@ -177,13 +223,13 @@ export function createPhotoController(ctx) {
     search.setAttribute("aria-label", "What's the dish in this photo?");
     const results = document.createElement("div");
     const pick = async (dishName, entered) => {
+      const { airFriedVeggiesTicked } =
+        applyPhotoDishes(def, meal, [{ name: dishName, servings: 1 }], ctx.day());
       learnDishCorrection(entered, dishName);
-      const existing = meal.dishes.find((x) => x.name === dishName);
-      if (existing) existing.servings = round(existing.servings + 1, 2);
-      else meal.dishes.push({ name: dishName, servings: 1 });
       try { await saveSettings(); } catch { /* correction kept for the session */ }
       URL.revokeObjectURL(img.src);
       await finishWithDishes(def, meal, file, status);
+      if (airFriedVeggiesTicked) appendNote(status, VEGGIES_NOTE);
     };
     search.oninput = () => {
       const q = search.value.trim(); results.innerHTML = "";
@@ -212,8 +258,9 @@ export function createPhotoController(ctx) {
       results.appendChild(addBtn);
     };
     status.append(img, prompt, search, results);
+    if (noteText) appendNote(status, noteText);
     search.focus();
   }
 
-  return { mealPhotoSection, annotationLines, buddyPhotoSharePayload, learnDishCorrection };
+  return { mealPhotoSection, annotationLines, buddyPhotoSharePayload, learnDishCorrection, applyPhotoDishes };
 }
