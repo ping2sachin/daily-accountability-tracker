@@ -24,7 +24,7 @@ const MARKER_IDS = new Set(BLOOD_MARKERS.map((m) => m.id));
 export const BLOOD_WORK_INTERVALS = [3, 6, 12]; // months between tests, user-configurable
 
 export function emptyBloodWork() {
-  return { reports: [], intervalMonths: 6, snoozedUntil: null };
+  return { reports: [], intervalMonths: 6, snoozedUntil: null, suggestions: null }; // suggestions: dated cache from supplement-suggestions.js
 }
 
 // reports: [{ id, date: "YYYY-MM-DD", markers: { markerId: value }, note,
@@ -36,6 +36,9 @@ export function sanitizeBloodWork(raw) {
   if (!raw || typeof raw !== "object") return out;
   if (BLOOD_WORK_INTERVALS.includes(+raw.intervalMonths)) out.intervalMonths = +raw.intervalMonths;
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw.snoozedUntil ?? "")) out.snoozedUntil = raw.snoozedUntil;
+  // Dated suggestion cache rides along; fully sanitised by
+  // sanitizeSupplementSuggestions at load/import (storage/settings).
+  if (raw.suggestions && typeof raw.suggestions === "object") out.suggestions = raw.suggestions;
   if (Array.isArray(raw.reports)) {
     for (const r of raw.reports.slice(0, 100)) {
       if (!r || typeof r !== "object" || !/^\d{4}-\d{2}-\d{2}$/.test(r.date ?? "")) continue;
