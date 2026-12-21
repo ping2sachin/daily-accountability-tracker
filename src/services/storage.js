@@ -2,6 +2,7 @@
 import { DEFAULT_SETTINGS } from "../models/constants.js";
 import { sanitizeCustomSupplements, sanitizeSupplementStrengths } from "../models/supplements.js";
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
+import { sanitizeSupplementSuggestions } from "../models/supplement-suggestions.js";
 import { pruneMealPhotos } from "../models/photos.js";
 export function createStorageService(ctx) {
   const { $, goals, measurementsFromEntries, renderAll, sanitizeCustomDishes, sanitizeDay, sanitizeMeasurements, sanitizeRuns } = ctx;
@@ -119,6 +120,7 @@ export function createStorageService(ctx) {
       if (!ctx.state.measurements.length) ctx.state.measurements = measurementsFromEntries(); // legacy body fields
       ctx.state.runs = sanitizeRuns(raw.runs);
       ctx.state.bloodWork = sanitizeBloodWork(raw.bloodWork);
+      ctx.state.bloodWork.suggestions = sanitizeSupplementSuggestions(ctx.state.bloodWork.suggestions);
       // Meal-photo retention: 7-day auto-delete always, previous days too
       // when end-of-day auto-clear is on. Logged dishes remain.
       const pruned = pruneMealPhotos(ctx.state.entries, {
