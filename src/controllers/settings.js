@@ -4,7 +4,7 @@ import { allSupplements, sanitizeCustomSupplements } from "../models/supplements
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 import { clearDayPhotos, entriesWithoutPhotos } from "../models/photos.js";
 export function createSettingsController(ctx) {
-  const { $, LEGACY_KEY, STORAGE_KEY, addDays, emptyDay, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
+  const { $, LEGACY_KEY, STORAGE_KEY, addDays, emptyDay, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, renderLab, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
   function syncMeasurementCheckbox() {
     const on = ctx.state.settings.includeMeasurementsInSummary === true;
     for (const id of ["includeMeasurements", "setIncludeMeasurements"]) {
@@ -154,9 +154,10 @@ export function createSettingsController(ctx) {
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.onclick = () => {
         document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-        for (const name of ["checklist", "dashboard", "send", "settings"])
+        for (const name of ["checklist", "dashboard", "lab", "send", "settings"])
           $(`tab-${name}`).classList.toggle("hidden", name !== tab.dataset.tab);
         if (tab.dataset.tab === "dashboard") renderDashboard();
+        if (tab.dataset.tab === "lab") renderLab();
         if (tab.dataset.tab === "send") $("summaryPreview").textContent = buildSummary();
         window.scrollTo({ top: 0, behavior: "smooth" });
       };
