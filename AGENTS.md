@@ -7,12 +7,14 @@ Pointer file for any coding agent opening this repository.
   behaviour), then the reference implementation: `index.html`,
   `styles.css`, `app.js` (thin entry) and `src/` modules.
 - Architecture: modular MVC, no build step. `src/models/` (state, day,
-  constants, 726-dish database), `src/services/` (scoring, nutrition,
+  constants, 726-dish database, supplements catalogue, blood work),
+  `src/services/` (scoring, nutrition with food-vs-supplement split,
   summary, storage adapter, health hooks, dish repository),
   `src/views/` (today, dashboard, analyse), `src/controllers/`
-  (settings, run, body), `src/interfaces/contracts.js` (StorageAdapter,
-  DishRepository, HealthProvider, SummaryChannel). Composition root is
-  `src/main.js`; cross-module calls go through its `ctx` bag.
+  (settings, run, body, photo, bloodwork), `src/interfaces/contracts.js`
+  (StorageAdapter, DishRepository, HealthProvider, SummaryChannel,
+  PhotoHost hooks). Composition root is `src/main.js`; cross-module calls
+  go through its `ctx` bag.
 - Building for **Muse**? Follow `ONBOARDING-MUSE.md`.
   Building for **Claude**? Follow `ONBOARDING-CLAUDE.md`.
 - **No backend rule:** no third-party backend or database service, no login, no API
@@ -25,6 +27,8 @@ Pointer file for any coding agent opening this repository.
   consistent across the Claude and Muse targets; change SPEC.md and the
   reference code together.
 - Nutrition/glycemic figures are rough estimates — always labelled, never
-  medical advice.
+  medical advice. Unknown micros are gaps (partial "≥" totals), never
+  invented. Buddy photo share = annotated image only, no extra text.
+  Blood work and supplement names/strengths never enter buddy summaries.
 - Tests: `node tests/smoke.test.mjs`. Single-file Claude build:
   `python3 tools/build-claude-artifact.py` (output in `dist/`, gitignored).
