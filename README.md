@@ -66,27 +66,28 @@ person's copy is independent, which is exactly what keeps the data private.
   missing.
 - Meal quick chips, roti/katori counters, meal times, notes, body weight and
   weekly body measurements, mood, past-day viewing/editing.
-- **📷 Snap a meal photo (Muse-exclusive):** in your Muse copy, every meal
-  card has a Snap meal button — snap or upload a photo of the meal and Muse
-  identifies the dishes and portions, matches them to the dish database, and
-  lets you confirm/edit quantities before saving, then creates a nicely
-  annotated meal image (dish labels, portions and nutrition caption). A
-  separate **Send picture to buddy** button after each meal lets you share
-  that annotated picture on its own — only when you tap it, never
-  automatically and never as part of the daily accountability summary.
-  Photos stay only in your own Muse sandbox, are deletable anytime, and
-  **auto-delete after 7 days** (your logged dishes stay). Prefer them gone
-  sooner? Turn on **"Auto-clear meal photos at end of day"** in Settings
-  (off by default) and previous days' photos clear automatically, or tap
-  **"Clear today's photos"** anytime. Detection got a dish wrong? Just
-  correct it (or type a dish that isn't in the database): Muse looks the
-  dish up on the web, works out rough calories/protein/carbs/fat/fibre/
-  glycemic load for a typical serving, and adds it to **your personal**
-  dish database with a source note — searchable next time, values
-  editable, and never auto-committed to this shared repo. In the
-  Claude/browser copy the button explains the feature; logging there is
-  search + quick chips, and custom dishes are added manually with your
-  own values.
+- **📷 Snap a meal photo:** every meal card has a Snap / upload button. In
+  your Muse copy, Muse identifies the dishes and portions, matches them to
+  the dish database, and lets you confirm/edit quantities before saving.
+  If detection fails (or in the Claude/browser copy, which has no photo
+  AI), the app shows your photo and asks **"What's the dish?"** — type or
+  pick it and it is logged the same way. Either way the picture itself is
+  **annotated** (dish labels, portions and nutrition caption written on
+  the image), and a separate **Send picture to buddy** button shares
+  **only that annotated picture — no caption and no extra text beyond the
+  image** — only when you tap it, never automatically and never as part of
+  the daily accountability summary. Photos stay only in your own Muse
+  sandbox, are deletable anytime, and **auto-delete after 7 days** (your
+  logged dishes stay; the Claude/browser copy keeps the photo in memory
+  for the session only). Prefer them gone sooner? Turn on **"Auto-clear
+  meal photos at end of day"** in Settings (off by default) and previous
+  days' photos clear automatically, or tap **"Clear today's photos"**
+  anytime. Detection got a dish wrong? Just correct it (or type a dish
+  that isn't in the database): Muse looks the dish up on the web, works
+  out rough calories/protein/carbs/fat/fibre/glycemic load and micros for
+  a typical serving, and adds it to **your personal** dish database with
+  a source note — searchable next time, values editable, and never
+  auto-committed to this shared repo.
 - **Weekly body measurements (Analyse → Body):** Sunday-morning weight +
   tape measurements (neck, upper arm, chest, waist, hips, thigh) on a body
   diagram — tap a tape ring or row to edit, cm/inches toggle, latest vs
@@ -103,14 +104,34 @@ person's copy is independent, which is exactly what keeps the data private.
   from Apple Health), and locking the phone may pause GPS, so keep the
   screen on. Your route stays in your own sandbox/browser and is never sent
   to your buddy.
+- **Supplements checklist:** tick what you took each day — vitamin D3
+  (IU), K2 MK-7 (mcg), vitamin C, collagen, omega-3 EPA/DHA, magnesium,
+  B12, iron, calcium, zinc, multivitamin, whey/protein, plus your own
+  custom supplements. Strengths start at typical label values and are
+  editable in Settings to match your label. Supplement nutrients count
+  into the same macro/micro totals as food, labelled by source
+  (food vs supplement). Names and strengths are private — your buddy
+  summary only shows a tick.
 - **Analyse — Day / Week / Month tabs:** per-meal nutrition and insights for
   the day; completion/calorie/protein/glycemic-load charts, averages,
   patterns and best/worst days for the week; a completion heatmap calendar,
-  most-logged foods, streaks and weight change for the month. Macro/micro
-  bars vs an average Indian man/woman reference, food-first supplement
-  ideas, estimated sugar/insulin (glycemic-load) curve, and a
+  most-logged foods, streaks and weight change for the month. **Macro and
+  micro-nutrient bars** (vitamins D/K2/C/B12/B6/folate/A/E; minerals iron,
+  calcium, magnesium, zinc, potassium, sodium; omega-3 EPA+DHA) vs
+  RDA-ish references for an average Indian man/woman, each labelled
+  food vs supplement, with "≥" partial-estimate gaps where a food's value
+  is unknown rather than invented. Plus food-first supplement ideas,
+  estimated sugar/insulin (glycemic-load) curve, and an
   **Analyse with Muse** per period (native analysis in your Muse copy;
   Analyse with Claude in the Claude artifact — no copy-paste).
+- **Blood work (Analyse → Blood, private):** the app asks if you have had
+  recent blood work; add a report by manual marker entry (vitamin D, B12,
+  ferritin/iron, calcium, HbA1c, lipids, TSH, magnesium, zinc) with an
+  optional report photo/PDF, see latest markers, a next-test due date
+  (every 3/6/12 months, configurable) with a nudge when due, and a
+  suggested next panel based on flagged markers and the supplements you
+  log. Private to you — **never sent to your buddy** — and record-keeping
+  only, not diagnosis: discuss results with your doctor.
 - **Muse milestone notifications (Muse only):** your Muse can nudge you at
   the right moments — morning start, pre-lunch air-fried veggies, evening
   steps check, night wrap-up, weekly/monthly analysis — only when relevant,
@@ -201,14 +222,16 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    constants.js          utils.js                   today.js
    state.js  (AppState)  dish-repository.js         dashboard.js
    day.js                scoring.js                 analyse.js
-   dishes.js (726)       nutrition.js
-                         storage.js  (StorageAdapter)
-                         summary.js  (SummaryChannel)
+   dishes.js (726)       nutrition.js (food vs supplement split)
+   supplements.js        storage.js  (StorageAdapter)
+   bloodwork.js          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
+        photo.js  (meal photo annotate/share, detection-fail flow)
+        bloodwork.js  (Analyse → Blood)
 ```
 
 Rules:
@@ -230,7 +253,9 @@ Rules:
   controller changes.
 - Privacy invariants live in services: buddy summaries include
   measurements/runs only with their opt-in checkboxes (default off);
-  meal photos and GPS route never enter summaries.
+  meal photos, GPS route, blood work and supplement names/strengths never
+  enter summaries; the buddy photo share is the annotated image only,
+  with no extra text.
 
 ## Contextual Apple Health sync (2026-12-21)
 Sync is per-metric and on-demand only - never bulk. Steps card syncs
