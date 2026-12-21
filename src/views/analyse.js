@@ -1,7 +1,7 @@
 // Analyse view/controller: Day/Week/Month tabs (Body/Run delegated to their controllers).
 import { MEALS, REFERENCES } from "../models/constants.js";
 export function createAnalyseView(ctx) {
-  const { $, NUTRIENTS, addDays, aiPrompt, barRow, bindBodyAnalysis, bindRunAnalysis, completion, day, dayNutrition, esc, glCurveSvg, glRating, goals, lunchHasMain, measurementsSummaryText, prettyDate, renderAll, renderBodyAnalysis, renderRunAnalysis, round, runsSummaryText, storage, streakAndWeek, todayKey, weightTrendSvg, zeroNutrition } = ctx;
+  const { $, NUTRIENTS, addDays, aiPrompt, barRow, bindBloodAnalysis, bindBodyAnalysis, bindRunAnalysis, completion, day, dayNutrition, esc, glCurveSvg, glRating, goals, lunchHasMain, measurementsSummaryText, prettyDate, renderAll, renderBloodAnalysis, renderBodyAnalysis, renderRunAnalysis, round, runsSummaryText, storage, streakAndWeek, todayKey, weightTrendSvg, zeroNutrition } = ctx;
   // Day | Week | Month analysis. All figures are rough food-based estimates.
   // Averages count only days with logged food (kcal > 0); completion averages
   // count days that have an entry. Unlogged days are shown, never invented.
@@ -16,30 +16,63 @@ export function createAnalyseView(ctx) {
   function analysisRows(keys) {
     return keys.map((key) => {
       const entry = ctx.state.entries.get(key) || null;
-      const nutrition = entry ? dayNutrition(entry).total : null;
-      return { key, entry, nutrition,
+      const dn = entry ? dayNutrition(entry) : null;
+      const nutrition = dn ? dn.total : null;
+      return { key, entry, nutrition, food: dn?.food || null, supplements: dn?.supplements || null,
                pct: entry ? completion(entry).pct : null,
                loggedFood: !!(nutrition && nutrition.kcal > 0) };
     });
   }
   const avgOf = (rows, fn) => rows.length ? rows.reduce((s, r) => s + fn(r), 0) / rows.length : 0;
-  function avgNutrition(rows) {
+  function avgNutrition(rows, field = "nutrition") {
     const avg = zeroNutrition();
-    if (rows.length) for (const k of NUTRIENTS) avg[k] = avgOf(rows, (r) => r.nutrition[k]);
+    if (rows.length) for (const k of NUTRIENTS) avg[k] = avgOf(rows, (r) => r[field]?.[k] || 0);
+    avg._unknown = [...new Set(rows.flatMap((r) => r[field]?._unknown || []))];
     return avg;
   }
-  function nutrientBars(n, ref) {
-    return barRow("Calories", n.kcal, ref.kcal, "kcal")
-      + barRow("Protein", n.protein, ref.protein, "g")
-      + barRow("Carbs", n.carbs, ref.carbs, "g")
-      + barRow("Fat", n.fat, ref.fat, "g")
-      + barRow("Fibre", n.fibre, ref.fibre, "g")
-      + barRow("Iron", n.iron, ref.iron, "mg")
-      + barRow("Calcium", n.calcium, ref.calcium, "mg")
-      + barRow("Vitamin C", n.vitC, ref.vitC, "mg")
-      + barRow("Vitamin B12", n.b12, ref.b12, "mcg")
-      + barRow("Vitamin B6", n.b6, ref.b6, "mg")
-      + barRow("Caffeine", n.caffeine, ref.caffeine, "mg", true);
+  const avgSources = (rows) => ({ food: avgNutrition(rows, "food"),
+                                  supplements: avgNutrition(rows, "supplements") });
+  // Macro + micro bars vs RDA-ish references (rough estimates). When a
+  // food/supplement source split is given, each bar is labelled with both
+  // parts; nutrients with unknown food values show "≥" (partial estimate).
+  function nutrientBars(n, ref, sources = null) {
+    const src = (k) => {
+      if (!sources) return "";
+      const f = sources.food?.[k] || 0, s = sources.supplements?.[k] || 0;
+      if (!f && !s) return "";
+      return `food ${round(f, f < 10 ? 1 : 0)} + supplements ${round(s, s < 10 ? 1 : 0)}`;
+    };
+    const gap = (k) => (n._unknown || []).includes(k);
+    const bar = (label, k, unit, invert = false, value = null, reference = null) =>
+      barRow(label, value ?? n[k], reference ?? ref[k], unit, invert, src(k), gap(k));
+    return `<h3 class="nutrient-head">Macros</h3>`
+      + bar("Calories", "kcal", "kcal")
+      + bar("Protein", "protein", "g")
+      + bar("Carbs", "carbs", "g")
+      + bar("Fat", "fat", "g")
+      + bar("Fibre", "fibre", "g")
+      + `<h3 class="nutrient-head">Vitamins (estimate)</h3>`
+      + bar("Vitamin D", "vitD", "IU")
+      + bar("Vitamin K2", "vitK2", "mcg")
+      + bar("Vitamin C", "vitC", "mg")
+      + bar("Vitamin B12", "b12", "mcg")
+      + bar("Vitamin B6", "b6", "mg")
+      + bar("Folate", "folate", "mcg")
+      + bar("Vitamin A", "vitA", "mcg")
+      + bar("Vitamin E", "vitE", "mg")
+      + `<h3 class="nutrient-head">Minerals &amp; other (estimate)</h3>`
+      + bar("Iron", "iron", "mg")
+      + bar("Calcium", "calcium", "mg")
+      + bar("Magnesium", "magnesium", "mg")
+      + bar("Zinc", "zinc", "mg")
+      + bar("Potassium", "potassium", "mg")
+      + bar("Sodium", "sodium", "mg", true)
+      + barRow("Omega-3 EPA+DHA", (n.epa || 0) + (n.dha || 0), ref.epaDha, "mg", false,
+          sources ? `food ${round((sources.food.epa || 0) + (sources.food.dha || 0), 0)} + supplements ${round((sources.supplements.epa || 0) + (sources.supplements.dha || 0), 0)}` : "",
+          gap("epa") || gap("dha"))
+      + (n.collagen > 0 ? `<p class="muted small-text">Collagen: ${round(n.collagen, 1)} g (no daily reference; counted in protein).</p>` : "")
+      + bar("Caffeine", "caffeine", "mg", true)
+      + `<p class="muted small-text">Bars vs RDA-ish daily references for an ${refLabel()} — rough estimates, not personal targets. ≥ means some logged foods have unknown values, so the true total is higher (gap shown, not invented).</p>`;
   }
   function statCards(cards) {
     return `<div class="stat-grid">${cards.map(([v, l]) =>
@@ -87,7 +120,7 @@ export function createAnalyseView(ctx) {
           ? `<ul class="insight-list">${low.map(([k, unit, tip]) =>
               `<li><strong>${k}</strong> averaging ${round(avg[k], 1)} ${unit}/day — try ${esc(tip)}. Discuss supplements with your doctor; no doses here.</li>`).join("")}</ul>`
           : '<p>No nutrient is averaging under 75% of reference in this period. 🎉</p>'}
-      <p class="muted">Vitamin D and omega-3 aren't tracked; low vitamin D is common in India — a blood test is worth asking about. Estimates only, not medical advice.</p>
+      <p class="muted">Vitamin D, K2 and omega-3 estimates are partial (unknown for some foods) and count supplements you log. Low vitamin D is common in India — see Analyse → Blood for tracking reports and retest reminders. Estimates only, not medical advice.</p>
     </div>`;
   }
   // "Analyse with Muse" is the primary action (not copy-paste): Muse-built
@@ -126,7 +159,7 @@ export function createAnalyseView(ctx) {
       let copied = false;
       try { await navigator.clipboard.writeText(prompt); copied = true; } catch { /* shown below */ }
       show(`<h3>✨ Analyse with Muse</h3>
-        <p>Native analysis ctx.state.runs inside your Muse (or Claude) copy of this tracker — open it there and tap
+        <p>Native analysis runs inside your Muse (or Claude) copy of this tracker — open it there and tap
         <strong>Analyse with ${analyseName()}</strong> and your ${analyseName()} reads your tracker data directly, no copy-paste.
         ${copied ? "For this browser copy, the analysis prompt has been copied — paste it into Muse or Claude." : "Copy the prompt below into Muse or Claude:"}</p>
         <details><summary>Analysis prompt</summary><pre class="summary-preview">${esc(prompt)}</pre></details>`);
@@ -171,7 +204,7 @@ export function createAnalyseView(ctx) {
 
   function renderDayAnalysis() {
     const d = day(); const ref = refFor();
-    const { perMeal, total } = dayNutrition(d);
+    const { perMeal, total, food, supplements } = dayNutrition(d);
     const hasFood = total.kcal > 0;
     const macroSplit = hasFood
       ? `Carbs ${Math.round((total.carbs * 4 / total.kcal) * 100)}% · Protein ${Math.round((total.protein * 4 / total.kcal) * 100)}% · Fat ${Math.round((total.fat * 9 / total.kcal) * 100)}%`
@@ -195,7 +228,7 @@ export function createAnalyseView(ctx) {
       ${analyseButton("day", "day")}
     </div>
     <div class="card"><h2>Day vs reference (${refLabel()})</h2>
-      ${nutrientBars(total, ref)}
+      ${nutrientBars(total, ref, { food, supplements })}
       <p class="muted">Macro split: ${macroSplit}</p>
       <p class="muted">Estimated glycemic load: <strong>${round(total.gl, 1)}</strong>
         (typical daily guide ~${ref.glLimit}). Rough food-based estimate, not a measurement.</p>
@@ -205,7 +238,9 @@ export function createAnalyseView(ctx) {
                   ["kcal", "Protein g", "Carbs g", "Fat g", "Fibre g", "GL"])}
     </div>
     <div class="card"><h2>Micros per meal</h2>
-      ${mealTable(["iron", "calcium", "vitC", "b12"], ["Iron mg", "Calcium mg", "Vit C mg", "B12 mcg"])}
+      ${mealTable(["iron", "calcium", "magnesium", "zinc", "vitC", "vitD", "b12"],
+                  ["Iron mg", "Calcium mg", "Magnesium mg", "Zinc mg", "Vit C mg", "Vit D IU", "B12 mcg"])}
+      <p class="muted small-text">Food only per meal; supplements are counted in the day bars above, labelled by source. Vitamin D/K2 and EPA/DHA are unknown for some foods — those totals are partial estimates.</p>
     </div>
     <div class="card"><h2>Estimated sugar / insulin curve</h2>${glCurveSvg(d)}</div>`;
   }
@@ -251,7 +286,7 @@ export function createAnalyseView(ctx) {
       ${miniBarsSvg(rows, (r) => r.loggedFood ? r.nutrition.gl : null, ref.glLimit)}
       <p class="muted">Rough food-based estimate, not measured blood sugar.</p></div>
     <div class="card"><h2>Weekly averages vs reference (${refLabel()})</h2>
-      ${logged.length ? `${nutrientBars(avg, ref)}
+      ${logged.length ? `${nutrientBars(avg, ref, avgSources(logged))}
         <p class="muted">Averaged over ${logged.length} day${logged.length === 1 ? "" : "s"} with logged food.
         Unlogged meals count as not eaten, so skipped logging makes averages look low.</p>`
         : '<p class="muted">Log meals to see weekly averages.</p>'}
@@ -343,7 +378,7 @@ export function createAnalyseView(ctx) {
       ${analyseButton("month", "month")}
     </div>
     <div class="card"><h2>Monthly averages vs reference (${refLabel()})</h2>
-      ${logged.length ? `${nutrientBars(avg, ref)}
+      ${logged.length ? `${nutrientBars(avg, ref, avgSources(logged))}
         <p class="muted">Averaged over ${logged.length} day${logged.length === 1 ? "" : "s"} with logged food.
         Totals: ${Math.round(logged.reduce((s, r) => s + r.nutrition.kcal, 0)).toLocaleString()} kcal ·
         ${round(logged.reduce((s, r) => s + r.nutrition.protein, 0), 0)}g protein ·
@@ -366,7 +401,7 @@ export function createAnalyseView(ctx) {
     const caveat = "Glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar. Give practical Indian-food fixes, no medical advice or supplement doses.";
     if (kind === "day") return aiPrompt();
     if (kind === "run") return `Please analyse my running from my Daily Accountability tracker. Comment on weekly distance, pace trend, consistency and one practical focus for next week. No medical advice or diagnoses. Route coordinates are intentionally not included.\n\n${runsSummaryText()}`;
-    if (kind === "body") return `Please analyse my weekly body ctx.state.measurements from my Daily Accountability tracker. Comment on weight and tape-measurement trends, waist-hip ratio, and what to focus on next. No medical advice or diagnoses.\n\n${measurementsSummaryText()}${goals().targetWeightKg != null ? `\nTarget weight: ${goals().targetWeightKg} kg.` : ""}`;
+    if (kind === "body") return `Please analyse my weekly body measurements from my Daily Accountability tracker. Comment on weight and tape-measurement trends, waist-hip ratio, and what to focus on next. No medical advice or diagnoses.\n\n${measurementsSummaryText()}${goals().targetWeightKg != null ? `\nTarget weight: ${goals().targetWeightKg} kg.` : ""}`;
     if (kind === "week") {
       const keys = Array.from({ length: 7 }, (_, i) => addDays(ctx.state.selectedDate, i - 6));
       const rows = analysisRows(keys);
@@ -400,9 +435,11 @@ export function createAnalyseView(ctx) {
       : ctx.state.analysisTab === "month" ? renderMonthAnalysis()
       : ctx.state.analysisTab === "body" ? renderBodyAnalysis()
       : ctx.state.analysisTab === "run" ? renderRunAnalysis()
+      : ctx.state.analysisTab === "blood" ? renderBloodAnalysis()
       : renderDayAnalysis();
     if (ctx.state.analysisTab === "body") bindBodyAnalysis(root);
     if (ctx.state.analysisTab === "run") bindRunAnalysis(root);
+    if (ctx.state.analysisTab === "blood") bindBloodAnalysis(root);
     bindAnalyseButtons(root);
     root.querySelectorAll("[data-month-nav]").forEach((b) => {
       b.onclick = () => {
