@@ -1,5 +1,7 @@
 // StorageAdapter implementations (Claude window.storage / localStorage / memory) + state load/persist.
 import { DEFAULT_SETTINGS } from "../models/constants.js";
+import { sanitizeCustomSupplements, sanitizeSupplementStrengths } from "../models/supplements.js";
+import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 export function createStorageService(ctx) {
   const { $, goals, measurementsFromEntries, renderAll, sanitizeCustomDishes, sanitizeDay, sanitizeMeasurements, sanitizeRuns } = ctx;
   // Storage adapter: the only platform-specific code in the app.
@@ -78,6 +80,15 @@ export function createStorageService(ctx) {
       buddyWhatsapp: String(raw.buddyWhatsapp ?? raw.coachWhatsapp ?? "").slice(0, 20),
       buddyEmail: String(raw.buddyEmail ?? raw.coachEmail ?? "").slice(0, 120),
       customDishes: sanitizeCustomDishes(raw.customDishes),
+      supplementStrengths: sanitizeSupplementStrengths(raw.supplementStrengths),
+      customSupplements: sanitizeCustomSupplements(raw.customSupplements),
+      dishCorrections: Array.isArray(raw.dishCorrections)
+        ? raw.dishCorrections.slice(0, 100).filter((c) => c && typeof c === "object")
+            .map((c) => ({ entered: String(c.entered ?? "").slice(0, 80),
+                           matched: String(c.matched ?? "").slice(0, 80),
+                           date: /^\d{4}-\d{2}-\d{2}$/.test(c.date ?? "") ? c.date : null }))
+            .filter((c) => c.entered)
+        : [],
       onboarded: raw.onboarded === true,
       milestoneNotifications: raw.milestoneNotifications !== false,
       includeMeasurementsInSummary: raw.includeMeasurementsInSummary === true,
@@ -98,11 +109,12 @@ export function createStorageService(ctx) {
       ctx.state.measurements = sanitizeMeasurements(raw.measurements);
       if (!ctx.state.measurements.length) ctx.state.measurements = measurementsFromEntries(); // legacy body fields
       ctx.state.runs = sanitizeRuns(raw.runs);
-    } catch { ctx.state.settings = structuredClone(DEFAULT_SETTINGS); ctx.state.entries = new Map(); ctx.state.measurements = []; ctx.state.runs = []; }
+      ctx.state.bloodWork = sanitizeBloodWork(raw.bloodWork);
+    } catch { ctx.state.settings = structuredClone(DEFAULT_SETTINGS); ctx.state.entries = new Map(); ctx.state.measurements = []; ctx.state.runs = []; ctx.state.bloodWork = emptyBloodWork(); }
   }
   async function persist() {
     await storage.set(STORAGE_KEY,
-      JSON.stringify({ version: 3, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs }));
+      JSON.stringify({ version: 4, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }));
   }
   async function saveSettings() { await persist(); }
   function scheduleSave() {
