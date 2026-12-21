@@ -1,5 +1,7 @@
 // Settings + static event binding controller (tabs, date, send, settings form, import/export, erase).
 import { DEFAULT_SETTINGS } from "../models/constants.js";
+import { allSupplements, sanitizeCustomSupplements } from "../models/supplements.js";
+import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 export function createSettingsController(ctx) {
   const { $, LEGACY_KEY, STORAGE_KEY, addDays, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
   function syncMeasurementCheckbox() {
@@ -42,6 +44,7 @@ export function createSettingsController(ctx) {
     const setRuns = $("setIncludeRuns");
     if (setRuns) setRuns.checked = ctx.state.settings.includeRunsInSummary === true;
     syncRunCheckbox();
+    renderSupplementSettings();
     const list = $("customDishList");
     if (list) {
       list.innerHTML = "";
@@ -59,6 +62,64 @@ export function createSettingsController(ctx) {
         };
         row.appendChild(del); list.appendChild(row);
       }
+    }
+  }
+  // Supplement strengths are editable to match the user's own label; custom
+  // supplements can be added with their main nutrient per serving.
+  function renderSupplementSettings() {
+    const root = $("supplementSettings");
+    if (!root) return;
+    root.innerHTML = "";
+    for (const def of allSupplements(ctx.state.settings)) {
+      const row = document.createElement("div"); row.className = "supplement-row";
+      const label = document.createElement("label");
+      label.textContent = `${def.name} (${def.unit}) `;
+      const input = document.createElement("input");
+      input.type = "number"; input.min = "0"; input.step = "any"; input.value = def.strength;
+      input.setAttribute("aria-label", `${def.name} strength in ${def.unit}`);
+      input.onchange = async () => {
+        const v = +input.value;
+        if (!(v > 0)) { input.value = def.strength; return; }
+        ctx.state.settings.supplementStrengths = {
+          ...(ctx.state.settings.supplementStrengths || {}), [def.id]: v };
+        try { await saveSettings(); } catch { /* applies this session */ }
+        renderAll();
+      };
+      label.appendChild(input); row.appendChild(label);
+      if (def.custom) {
+        const del = document.createElement("button"); del.type = "button";
+        del.className = "btn small ghost"; del.textContent = "Delete";
+        del.onclick = async () => {
+          ctx.state.settings.customSupplements =
+            (ctx.state.settings.customSupplements || []).filter((s) => s.id !== def.id);
+          try { await saveSettings(); } catch { /* keep local removal */ }
+          fillSettingsForm(); renderAll();
+        };
+        row.appendChild(del);
+      }
+      root.appendChild(row);
+    }
+    const addBtn = $("addCustomSupplementBtn");
+    if (addBtn && !addBtn.dataset.bound) {
+      addBtn.dataset.bound = "1";
+      addBtn.onclick = async () => {
+        const name = $("customSupplementName").value.trim();
+        const strength = +$("customSupplementStrength").value;
+        const unit = $("customSupplementUnit").value.trim() || "serving";
+        const nutrient = $("customSupplementNutrient").value;
+        const msg = $("customSupplementMessage");
+        if (!name || !(strength > 0)) { msg.textContent = "Give it a name and a strength."; return; }
+        const def = sanitizeCustomSupplements([{
+          name, strength, unit, serving: "1 serving",
+          nutrients: nutrient ? { [nutrient]: strength } : {},
+        }])[0];
+        if (!def) { msg.textContent = "That name clashes with a built-in supplement."; return; }
+        ctx.state.settings.customSupplements =
+          [...(ctx.state.settings.customSupplements || []), def];
+        try { await saveSettings(); } catch { /* kept for the session */ }
+        msg.textContent = `Added ${def.name}. Tick it on Today when you take it.`;
+        fillSettingsForm(); renderAll();
+      };
     }
   }
   function readSettingsForm() {
@@ -88,7 +149,7 @@ export function createSettingsController(ctx) {
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.onclick = () => {
         document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-        for (const name of ["checklist", "dashboard", "send", "ctx.state.settings"])
+        for (const name of ["checklist", "dashboard", "send", "settings"])
           $(`tab-${name}`).classList.toggle("hidden", name !== tab.dataset.tab);
         if (tab.dataset.tab === "dashboard") renderDashboard();
         if (tab.dataset.tab === "send") $("summaryPreview").textContent = buildSummary();
@@ -140,7 +201,7 @@ export function createSettingsController(ctx) {
     }
     $("csvBtn").onclick = csvExport;
     $("backupBtn").onclick = () => download("daily-accountability-backup.json",
-      JSON.stringify({ version: 3, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs }, null, 2), "application/json");
+      JSON.stringify({ version: 4, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }, null, 2), "application/json");
     $("importInput").onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       try {
@@ -157,6 +218,7 @@ export function createSettingsController(ctx) {
           ctx.state.measurements = sanitizeMeasurements([...ctx.state.measurements, ...raw.measurements]);
         else if (!ctx.state.measurements.length) ctx.state.measurements = measurementsFromEntries();
         if (Array.isArray(raw.runs)) ctx.state.runs = sanitizeRuns([...ctx.state.runs, ...raw.runs]);
+        if (raw.bloodWork) ctx.state.bloodWork = sanitizeBloodWork(raw.bloodWork);
         await persist();
         ctx.state.selectedDate = todayKey(); renderAll();
         alert("Backup imported.");
@@ -164,7 +226,7 @@ export function createSettingsController(ctx) {
       e.target.value = "";
     };
     $("clearDayBtn").onclick = async () => {
-      if (!confirm(`Clear ${prettyDate(ctx.state.selectedDate)}? Body ctx.state.measurements are kept.`)) return;
+      if (!confirm(`Clear ${prettyDate(ctx.state.selectedDate)}? Body measurements are kept.`)) return;
       const body = day().body;
       ctx.state.entries.set(ctx.state.selectedDate, { ...emptyDay(), body });
       changed();
@@ -176,10 +238,11 @@ export function createSettingsController(ctx) {
         await storage.delete(LEGACY_KEY);
         ctx.state.entries = new Map(); ctx.state.measurements = []; ctx.bodyTracker.reset();
         ctx.state.runs = []; ctx.runTracker.reset();
+        ctx.state.bloodWork = emptyBloodWork();
         ctx.state.settings = structuredClone(DEFAULT_SETTINGS);
         fillSettingsForm(); renderAll(); alert("All tracker data erased.");
       } catch (e) { alert(`Erase failed: ${e.message}`); }
     };
   }
-  return { syncMeasurementCheckbox, syncRunCheckbox, setIncludeRuns, setIncludeMeasurements, fillSettingsForm, readSettingsForm, bindStaticEvents };
+  return { syncMeasurementCheckbox, syncRunCheckbox, setIncludeRuns, setIncludeMeasurements, fillSettingsForm, readSettingsForm, bindStaticEvents, renderSupplementSettings };
 }
