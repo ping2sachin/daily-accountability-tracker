@@ -72,16 +72,21 @@
 
   <section id="tab-dashboard" class="tab-page hidden">
     <h2 class="page-title">Analyse</h2>
-    <p class="muted page-sub">Food and habit analysis by day, week and month (macros and micro-nutrients, food vs supplements), weekly body measurements, live GPS runs, and private blood work. Rough estimates, not medical advice.</p>
+    <p class="muted page-sub">Food and habit analysis by day, week and month (macros and micro-nutrients, food vs supplements), weekly body measurements and live GPS runs. Lab reports have their own Lab tab. Rough estimates, not medical advice.</p>
     <div class="segmented" role="tablist" aria-label="Analysis period">
       <button type="button" role="tab" data-analysis-tab="day" class="active" aria-selected="true">Day</button>
       <button type="button" role="tab" data-analysis-tab="week" aria-selected="false">Week</button>
       <button type="button" role="tab" data-analysis-tab="month" aria-selected="false">Month</button>
       <button type="button" role="tab" data-analysis-tab="body" aria-selected="false">Body</button>
       <button type="button" role="tab" data-analysis-tab="run" aria-selected="false">Run</button>
-      <button type="button" role="tab" data-analysis-tab="blood" aria-selected="false">Blood</button>
     </div>
     <div id="dashboardRoot"></div>
+  </section>
+
+  <section id="tab-lab" class="tab-page hidden">
+    <h2 class="page-title">Lab reports</h2>
+    <p class="muted page-sub">Your private lab dashboard: reports, markers vs reference ranges, trends, supplements vs markers, and next-test reminders. Never sent to your buddy.</p>
+    <div id="labRoot"></div>
   </section>
 
   <section id="tab-send" class="tab-page hidden">
@@ -234,6 +239,7 @@
   <nav class="tabbar" aria-label="Main">
     <button class="tab active" data-tab="checklist" type="button"><span class="tab-icon">✓</span>Today</button>
     <button class="tab" data-tab="dashboard" type="button"><span class="tab-icon">📊</span>Analyse</button>
+    <button class="tab" data-tab="lab" type="button"><span class="tab-icon">🧪</span>Lab</button>
     <button class="tab" data-tab="send" type="button"><span class="tab-icon">💬</span>Send</button>
     <button class="tab" data-tab="settings" type="button"><span class="tab-icon">⚙️</span>Settings</button>
   </nav>
