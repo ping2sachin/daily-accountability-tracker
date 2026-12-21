@@ -38,7 +38,7 @@ const LATE = ["renderAll","renderDashboard","renderChecklist","changed","persist
   "sanitizeMeasurements","measurementsFromEntries","measurementDue","waistHipRatio","fmtLen",
   "measurementsSummaryText","measurementSummaryLine","renderBodyAnalysis","bindBodyAnalysis",
   "weightSourceLabel","saveManualWeight","zeroNutrition","addNutrition",
-  "mealPhotoSection","renderBloodAnalysis","bindBloodAnalysis","renderSupplementSettings"];
+  "mealPhotoSection","pruneExpiredPhotos","clearTodaysPhotos","emptyDay","renderBloodAnalysis","bindBloodAnalysis","renderSupplementSettings"];
 for (const name of LATE) ctx[name] = (...args) => registry[name](...args);
 Object.defineProperty(ctx, "storage", { get: () => registry.storage });
 Object.defineProperty(ctx, "STORAGE_KEY", { get: () => registry.STORAGE_KEY });
