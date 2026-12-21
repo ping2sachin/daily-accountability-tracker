@@ -37,7 +37,7 @@ passwords in chat.
    - Today-first home: progress ring + %, "x of 9 goals done", streak/week
      score, 7-day strip, date picker (past days editable, no future days).
    - Checklist grouped Morning → Meals → Movement → Health extras → Night,
-     large one-tap tick targets, bottom tab bar (Today / Analyse / Send /
+     large one-tap tick targets, bottom tab bar (Today / Analyse / Lab / Send /
      Settings). Optional items collapsed/de-emphasised.
    - All 9 required items and scoring exactly as SPEC.md, including partial
      credit and the **mandatory air-fried veggies before lunch** gate
@@ -106,14 +106,18 @@ passwords in chat.
      zinc, multivitamin, whey/protein), strengths editable in Settings,
      custom supplements addable; daily log counts into macro/micro totals
      labelled food vs supplement. Names/strengths never go to the buddy.
-   - Analyse tab with Day | Week | Month | Body | Run | Blood segmented tabs per SPEC.md
+   - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
      (macro + vitamin + mineral bars vs RDA-ish references, food-vs-
-     supplement source split, "≥" gaps for unknown micros — never invented;
-     Blood = private blood work: ask about recent blood work, report
+     supplement source split, "≥" gaps for unknown micros — never invented)
+     plus a dedicated top-level **Lab** tab (private lab dashboard:
+     overview cards, marker cards with latest value vs the commonly
+     printed reference range, out-of-range flags, trend across reports,
+     supplements vs related markers, ask about recent blood work, report
      photo/PDF upload or manual markers — vitamin D, B12, ferritin/iron,
      calcium, HbA1c, lipids, TSH, magnesium, zinc — next-test due every
-     3/6/12 months with nudge, suggested panel from flagged markers and
-     logged supplements; **never sent to the buddy**, no diagnosis,
+     3/6/12 months with Today nudge, suggested panel from flagged markers
+     and logged supplements, history with delete; **never sent to the
+     buddy**, not in summaries/CSV/AI prompts, no diagnosis,
      discuss-with-your-doctor framing)
      (Body = weekly weight/tape measurements: SVG body diagram with tape
      rings, cm/inches toggle stored in cm, latest-vs-previous chips,
@@ -219,7 +223,7 @@ passwords in chat.
      GPS so keep it on, route stays in the sandbox and never goes to the
      buddy (runs in summary only via its own default-off checkbox,
      distance/time/pace only).
-   - Analyse Day/Week/Month/Body/Run/Blood tabs render (sparse-data empty states
+   - Analyse Day/Week/Month/Body/Run tabs and the Lab dashboard tab render (sparse-data empty states
      included); a saved measurement shows on the diagram/list with delta
      chips and waist-hip ratio, cm/inches toggle converts display only,
      totals move when a meal is logged, month heatmap tap opens that day;
@@ -249,7 +253,7 @@ passwords in chat.
    rough nutrition and remember it in their personal dish database for
    next time, values editable, nothing sent to the shared repo), where
    to set the buddy
-   number, how Send works, the Day/Week/Month/Body/Run/Blood Analyse tabs (Sunday
+   number, how Send works, the Day/Week/Month/Body/Run Analyse tabs and the Lab reports tab (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
    consent checkbox on Send (measurements reach the buddy only if ticked),
@@ -312,7 +316,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
         photo.js  (meal photo annotate/share, detection-fail flow)
-        bloodwork.js  (Analyse → Blood)
+        bloodwork.js  (Lab dashboard tab)
 ```
 
 Rules:
