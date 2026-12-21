@@ -1,4 +1,4 @@
-// Today view + checklist rendering (meal cards incl. photo snap, supplements checklist, blood-work nudge).
+// Today view + checklist rendering (meal cards incl. photo snap, supplements checklist, lab-report nudge).
 import { MEALS } from "../models/constants.js";
 import { allSupplements } from "../models/supplements.js";
 import { nextTestDue } from "../models/bloodwork.js";
@@ -458,17 +458,13 @@ export function createTodayView(ctx) {
     if (due.status === "ok") return null;
     const card = document.createElement("div"); card.className = "card blood-nudge";
     const text = due.status === "none"
-      ? "🩸 Have you had recent blood work? Add your latest report (vitamin D, B12, ferritin, HbA1c, lipids…) to track markers and get a next-test reminder. Private — never sent to your buddy."
-      : `🩸 Blood work ${due.status === "overdue" ? "overdue" : "due soon"} — last report ${due.lastDate}, next due around ${due.dueDate}. Private — never sent to your buddy.`;
+      ? "🧪 Have you had recent blood work? Add your latest report (vitamin D, B12, ferritin, HbA1c, lipids…) in the Lab tab to track markers and get a next-test reminder. Private — never sent to your buddy."
+      : `🧪 Lab test ${due.status === "overdue" ? "overdue" : "due soon"} — last report ${due.lastDate}, next due around ${due.dueDate}. Private — never sent to your buddy.`;
     card.innerHTML = `<p>${esc(text)}</p>`;
     const row = document.createElement("div"); row.className = "btn-row";
     const open = document.createElement("button"); open.type = "button";
-    open.className = "btn primary small"; open.textContent = "Open blood work";
-    open.onclick = () => {
-      ctx.state.analysisTab = "blood";
-      document.querySelector('[data-tab="dashboard"]')?.click();
-      renderDashboard();
-    };
+    open.className = "btn primary small"; open.textContent = "Open Lab reports";
+    open.onclick = () => document.querySelector('[data-tab="lab"]')?.click();
     const snooze = document.createElement("button"); snooze.type = "button";
     snooze.className = "btn small ghost"; snooze.textContent = "Remind me in 30 days";
     snooze.onclick = async () => {
