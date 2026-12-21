@@ -167,6 +167,18 @@
         <span class="muted small-text">Off by default. Distance/time/pace only when ticked
         (same checkbox as on the Send tab); route coordinates are never sent.</span></span>
       </label>
+      <label class="check-row">
+        <input id="setAutoClearMealPhotos" type="checkbox">
+        <span><strong>Auto-clear meal photos at end of day</strong><br>
+        <span class="muted small-text">Off by default. Meal photos (up to 6 per meal) auto-delete
+        after 7 days either way; turn this on and previous days' photos are deleted automatically
+        on app open / when a new day starts. Logged dishes always stay, and photos are never
+        part of the daily summary.</span></span>
+      </label>
+      <div class="btn-row">
+        <button id="clearTodayPhotosBtn" class="btn" type="button">Clear today's photos</button>
+      </div>
+      <p id="clearTodayPhotosMessage" class="muted" role="status"></p>
       <button id="saveSettingsBtn" class="btn primary big" type="button">Save settings</button>
       <p id="settingsMessage" class="muted" role="status"></p>
     </div>
