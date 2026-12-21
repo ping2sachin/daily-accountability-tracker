@@ -291,3 +291,16 @@ footer{text-align:center;padding:16px 0 8px}
 .run-controls .btn{flex:1}
 .run-error{background:#fdecec;border-radius:12px;padding:11px 13px;font-weight:650}
 .run-route{background:#f2f7f2;border-radius:14px}
+
+/* Meal photo, supplements, blood work, nutrient sections */
+.meal-photo{margin-bottom:10px}
+.meal-photo-img{max-width:100%;border-radius:12px;display:block;margin:8px 0}
+.meal-photo-status .btn{margin:4px 0}
+.supplement-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border)}
+.supplement-row:last-child{border-bottom:0}
+.supplement-check{display:flex;align-items:center;gap:8px;cursor:pointer}
+.supplement-check input{width:24px;height:24px;accent-color:var(--green-dark)}
+.supplement-row label input[type=number]{width:110px}
+.nutrient-head{margin:16px 0 2px;font-size:.95rem;color:var(--green-dark)}
+.blood-nudge{border-color:#f2d49b;background:#fdf6d8}
+.blood-flag{margin-left:6px;background:#fdf6d8;color:#92400e}
