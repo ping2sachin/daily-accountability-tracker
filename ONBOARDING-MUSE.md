@@ -22,8 +22,10 @@ passwords in chat.
 ## Steps for the Muse agent
 
 1. **Read the repo.** At minimum: `README.md`, `SPEC.md`, this file, and the
-   reference implementation `index.html`, `styles.css`, `app.js`, `run.js`
-   (live GPS runs), `body.js` (weekly measurements/weight), `dishes.js`.
+   reference implementation `index.html`, `styles.css`, `app.js` and `src/`
+   (models/services/views/controllers/interfaces; live GPS runs in
+   `src/controllers/run.js`, measurements/weight in `src/controllers/body.js`,
+   dish database in `src/models/dishes.js`).
    The spec is authoritative for behaviour; the code is the reference for
    layout, scoring, dish data and summary formats. Note (found in onboarding
    testing): some GitHub read tools return a "successfully downloaded"
@@ -40,7 +42,7 @@ passwords in chat.
    - All 9 required items and scoring exactly as SPEC.md, including partial
      credit and the **mandatory air-fried veggies before lunch** gate
      (lunch = 0.5 veggies + 0.5 main).
-   - The full dish database from `dishes.js` (700+ dishes, aliases, nutrition
+   - The full dish database from `src/models/dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
    - **📷 Snap meal on every meal card (Muse-exclusive)** per SPEC.md's
@@ -117,7 +119,7 @@ passwords in chat.
    (Body tab or Today card), and a manual weight must never be silently
    overwritten by a later HealthKit sync — skip that date and say so.
    (Reference app: `window.__trackerApplyHealthWeight(date, kg)` implements
-   exactly this rule; `body.js` `applyHealthWeight`/`saveManualWeight`.) If Apple Health is not connected or has no
+   exactly this rule; `src/controllers/body.js` `applyHealthWeight`/`saveManualWeight`.) If Apple Health is not connected or has no
    data, say so plainly and keep manual entry — do not pretend it is synced.
    **Workouts/runs:** also sync Apple Health workouts; match a workout to a
    saved GPS/manual run by date/time and attach avg/max heart rate (and
@@ -252,3 +254,49 @@ When the user says their fork has updates (or asks you to check upstream):
   Claude target; platform extras (Apple Health) must not change the rules.
 - Nutrition/glycemic figures are rough estimates — label them, never present
   them as medical advice or measured insulin/blood sugar.
+
+## Architecture (modular MVC)
+
+No-build static ES modules. `app.js` is a thin entry; all code lives under
+`src/` in Model-View-Controller layers with interface contracts. The Claude
+single-file artifact is bundled from the same modules by
+`tools/build-claude-artifact.py` (dependency-order concatenation).
+
+```
+index.html ──> app.js ──> src/main.js  (composition root: wires ctx, init)
+                              │
+        ┌─────────────────────┼──────────────────────────┐
+   src/models/           src/services/              src/views/
+   constants.js          utils.js                   today.js
+   state.js  (AppState)  dish-repository.js         dashboard.js
+   day.js                scoring.js                 analyse.js
+   dishes.js (726)       nutrition.js
+                         storage.js  (StorageAdapter)
+                         summary.js  (SummaryChannel)
+                         health.js   (HealthProvider hooks)
+        src/controllers/            src/interfaces/
+        settings.js                 contracts.js (JSDoc typedefs +
+        run.js   (GPS runs)           runtime shape checks)
+        body.js  (measurements)
+```
+
+Rules:
+- **Models** hold data + sanitisation only; no DOM, no storage.
+- **Services** compute (scoring, nutrition, summaries) or adapt platforms
+  (storage, health) behind the interfaces in `src/interfaces/contracts.js`:
+  `StorageAdapter`, `DishRepository`, `HealthProvider`, `SummaryChannel`.
+- **Views** render from `ctx.state`; **controllers** bind events and mutate
+  state, then call `changed()` (render + save).
+- Cross-module calls go through the `ctx` dependency bag built in
+  `src/main.js` (late-bound), so layers never import each other in cycles.
+  Direct imports are only for constants, models and contracts.
+- Adding a feature: model fields in `src/models/`, logic in a service,
+  rendering in a view, event wiring in a controller, register the factory
+  in `src/main.js`, add it to `MODULES` in the build script, extend
+  `tests/smoke.test.mjs`, and update SPEC.md in the same change.
+- Adding a platform: implement the relevant interface (e.g. a new
+  `StorageAdapter`) and select it in the composition root; no view or
+  controller changes.
+- Privacy invariants live in services: buddy summaries include
+  measurements/runs only with their opt-in checkboxes (default off);
+  meal photos and GPS route never enter summaries.
