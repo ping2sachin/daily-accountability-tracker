@@ -296,6 +296,13 @@ footer{text-align:center;padding:16px 0 8px}
 .meal-photo{margin-bottom:10px}
 .meal-photo-img{max-width:100%;border-radius:12px;display:block;margin:8px 0}
 .meal-photo-status .btn{margin:4px 0}
+.meal-photo-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0}
+.meal-photo-gallery>p{grid-column:1/-1;margin:0}
+.meal-photo-item{margin:0}
+.meal-photo-item .meal-photo-img{width:100%;aspect-ratio:4/3;object-fit:cover;margin:0}
+.meal-photo-item figcaption{margin:4px 0}
+.meal-photo-actions{display:flex;flex-wrap:wrap;gap:6px}
+.meal-photo-actions .btn{margin:0}
 .supplement-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border)}
 .supplement-row:last-child{border-bottom:0}
 .supplement-check{display:flex;align-items:center;gap:8px;cursor:pointer}
