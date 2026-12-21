@@ -1,7 +1,7 @@
 # Daily Accountability Tracker — product spec
 
 Platform-neutral specification. The reference implementation is `index.html` +
-`styles.css` + `app.js` + `run.js` + `body.js` + `dishes.js` in this repo
+`styles.css` + `app.js` entry + `src/` MVC modules in this repo
 (run tracking and body measurements are separate modules so no single JS
 file is too large to check in or paste as an artifact). A Muse space or a Claude
 artifact built from this spec must match the behaviour below; where a platform
@@ -537,3 +537,49 @@ JSON blob (`{ version, settings, entries }`) under a single key:
 Legacy data (old sautéed-vegetables lunch gate, earlier local-storage key)
 must migrate without losing completion credit. Loaded/imported data is always
 sanitized into the expected shape before use.
+
+## Architecture (modular MVC)
+
+No-build static ES modules. `app.js` is a thin entry; all code lives under
+`src/` in Model-View-Controller layers with interface contracts. The Claude
+single-file artifact is bundled from the same modules by
+`tools/build-claude-artifact.py` (dependency-order concatenation).
+
+```
+index.html ──> app.js ──> src/main.js  (composition root: wires ctx, init)
+                              │
+        ┌─────────────────────┼──────────────────────────┐
+   src/models/           src/services/              src/views/
+   constants.js          utils.js                   today.js
+   state.js  (AppState)  dish-repository.js         dashboard.js
+   day.js                scoring.js                 analyse.js
+   dishes.js (726)       nutrition.js
+                         storage.js  (StorageAdapter)
+                         summary.js  (SummaryChannel)
+                         health.js   (HealthProvider hooks)
+        src/controllers/            src/interfaces/
+        settings.js                 contracts.js (JSDoc typedefs +
+        run.js   (GPS runs)           runtime shape checks)
+        body.js  (measurements)
+```
+
+Rules:
+- **Models** hold data + sanitisation only; no DOM, no storage.
+- **Services** compute (scoring, nutrition, summaries) or adapt platforms
+  (storage, health) behind the interfaces in `src/interfaces/contracts.js`:
+  `StorageAdapter`, `DishRepository`, `HealthProvider`, `SummaryChannel`.
+- **Views** render from `ctx.state`; **controllers** bind events and mutate
+  state, then call `changed()` (render + save).
+- Cross-module calls go through the `ctx` dependency bag built in
+  `src/main.js` (late-bound), so layers never import each other in cycles.
+  Direct imports are only for constants, models and contracts.
+- Adding a feature: model fields in `src/models/`, logic in a service,
+  rendering in a view, event wiring in a controller, register the factory
+  in `src/main.js`, add it to `MODULES` in the build script, extend
+  `tests/smoke.test.mjs`, and update SPEC.md in the same change.
+- Adding a platform: implement the relevant interface (e.g. a new
+  `StorageAdapter`) and select it in the composition root; no view or
+  controller changes.
+- Privacy invariants live in services: buddy summaries include
+  measurements/runs only with their opt-in checkboxes (default off);
+  meal photos and GPS route never enter summaries.
