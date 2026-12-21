@@ -157,7 +157,17 @@ target:
   prompt **"What's the dish?"** — the user types/picks the dish (search
   suggestions; an unknown dish goes through add-your-own-dish), then the
   dish is logged and the picture is annotated exactly as after a successful
-  detection. Never invent dishes. Every correction/entry fires the
+  detection. Never invent dishes.
+  **Checklist isolation:** logging a meal from a photo adds dishes to that
+  meal only and never ticks any other checklist item. A **lunch photo logs
+  the lunch main only — air-fried veggies are NOT counted from it**: they
+  are the separate mandatory-before-lunch half of lunch credit and count
+  only when the user explicitly ticks them. An "Air fried vegetables" item
+  detected or picked in a lunch photo is dropped from the photo log (not
+  ticked, not in the annotation or its nutrition caption), lunch stays at
+  half credit, and the summary still flags "Air fried veggies - not had"
+  until ticked by hand. The same isolation applies to every meal photo
+  (e.g. a breakfast photo never ticks jeera water or air-fried veggies). Every correction/entry fires the
   **dish-correction learning hook** (`settings.dishCorrections` locally;
   `window.__trackerDishCorrection` host hook in Muse) so the personal dish
   database learns from it. After confirmation, Muse
