@@ -45,22 +45,25 @@ passwords in chat.
    - The full dish database from `src/models/dishes.js` (700+ dishes, aliases, nutrition
      estimates), alias-aware search, recent foods, add-your-own-dish saved
      per user.
-   - **📷 Snap meal on every meal card (Muse-exclusive)** per SPEC.md's
+   - **📷 Snap / upload meal photo on every meal card** per SPEC.md's
      "Meal photo snap" section: snap with the camera or upload a photo for
      that meal; Muse vision identifies dishes/portions, matches them to the
      dish database (unmatched → suggested custom dishes), and shows the
      result for the user to **confirm/edit quantities before anything is
      saved**. Confirmed items log as ordinary meal dishes. Rough-estimate
-     labelling, low-confidence items flagged, honest fallback to search/
-     chips if identification fails. After confirmation, generate a nicely
+     labelling, low-confidence items flagged. **Detection-fail flow:** if
+     identification fails or is unavailable, show the photo and prompt
+     **"What's the dish?"** — the user types/picks the dish, then it is
+     logged and annotated the same way; never invent dishes. After confirmation, generate a nicely
      **annotated meal image** (dish labels, confirmed portions/servings and
      a compact rough-estimate nutrition caption), previewable by the user
      and regenerated if they edit dishes/quantities. Put a separate
      **Send picture to buddy** button after each meal with a photo: only on
      that explicit tap does it open the native share sheet / WhatsApp with
-     that meal's annotated picture (original only if chosen) — **separate
-     from, and never part of, the daily accountability summary**, and never
-     auto-sent. The original + annotated photos are stored only in the
+     that meal's annotated picture **only — no caption and no extra
+     text/info beyond the annotated image itself** (share payload is the
+     image file alone) — **separate from, and never part of, the daily
+     accountability summary**, and never auto-sent. The original + annotated photos are stored only in the
      user's Muse sandbox attached to that meal/day, viewable and deletable
      by the user, and **auto-deleted after 7 days** (weekly cleanup on app
      open/sync; logged dishes/nutrition remain; deleting a photo keeps the
@@ -82,10 +85,26 @@ passwords in chat.
      unavailable or inconclusive, say so and fall back to the manual
      add-your-own form. Learned dishes stay in the user's own
      sandbox/backups only — never auto-commit them to the shared GitHub
-     repo. The
-     reference/Claude build only shows an explanatory placeholder for this
-     button — the Muse copy is where it actually works.
-   - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
+     repo. (The reference/Claude build runs the same photo flow without AI
+     detection: it asks "What's the dish?", annotates on a canvas and
+     shares the annotated image only. Wire Muse detection/learning via
+     the `window.__trackerDetectDish` / `window.__trackerDishCorrection`
+     host hooks in `src/controllers/photo.js`.)
+   - **Supplements checklist** per SPEC.md's "Supplements" section:
+     catalogue with typical strengths (D3 IU, K2 MK-7 mcg, vitamin C,
+     collagen g, omega-3 EPA/DHA mg, magnesium, B12 mcg, iron, calcium,
+     zinc, multivitamin, whey/protein), strengths editable in Settings,
+     custom supplements addable; daily log counts into macro/micro totals
+     labelled food vs supplement. Names/strengths never go to the buddy.
+   - Analyse tab with Day | Week | Month | Body | Run | Blood segmented tabs per SPEC.md
+     (macro + vitamin + mineral bars vs RDA-ish references, food-vs-
+     supplement source split, "≥" gaps for unknown micros — never invented;
+     Blood = private blood work: ask about recent blood work, report
+     photo/PDF upload or manual markers — vitamin D, B12, ferritin/iron,
+     calcium, HbA1c, lipids, TSH, magnesium, zinc — next-test due every
+     3/6/12 months with nudge, suggested panel from flagged markers and
+     logged supplements; **never sent to the buddy**, no diagnosis,
+     discuss-with-your-doctor framing)
      (Body = weekly weight/tape measurements: SVG body diagram with tape
      rings, cm/inches toggle stored in cm, latest-vs-previous chips,
      waist-hip ratio, per-site trend charts, history, Sunday prompt card)
@@ -167,7 +186,7 @@ passwords in chat.
      off; with it on, a previous day's photo is gone on app open/new day
      while today's stays, and **"Clear today's photos"** removes today's
      photos immediately — logged dishes remain in both cases. A
-     non-food or blurry photo fails honestly with the search/chips fallback.
+     non-food or blurry photo fails honestly into the "What's the dish?" prompt (photo shown, user names the dish, then annotate + log), and Send picture to buddy shares the annotated image only with no extra text.
      **Dish-correction learning:** correct a detected dish to one that is
      not in the database (or add an unknown dish) and check Muse
      researches it on the web, shows calculated rough
@@ -187,7 +206,7 @@ passwords in chat.
      GPS so keep it on, route stays in the sandbox and never goes to the
      buddy (runs in summary only via its own default-off checkbox,
      distance/time/pace only).
-   - Analyse Day/Week/Month/Body/Run tabs render (sparse-data empty states
+   - Analyse Day/Week/Month/Body/Run/Blood tabs render (sparse-data empty states
      included); a saved measurement shows on the diagram/list with delta
      chips and waist-hip ratio, cm/inches toggle converts display only,
      totals move when a meal is logged, month heatmap tap opens that day;
@@ -216,7 +235,7 @@ passwords in chat.
    rough nutrition and remember it in their personal dish database for
    next time, values editable, nothing sent to the shared repo), where
    to set the buddy
-   number, how Send works, the Day/Week/Month/Body Analyse tabs (Sunday
+   number, how Send works, the Day/Week/Month/Body/Run/Blood Analyse tabs (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
    consent checkbox on Send (measurements reach the buddy only if ticked),
@@ -270,14 +289,16 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    constants.js          utils.js                   today.js
    state.js  (AppState)  dish-repository.js         dashboard.js
    day.js                scoring.js                 analyse.js
-   dishes.js (726)       nutrition.js
-                         storage.js  (StorageAdapter)
-                         summary.js  (SummaryChannel)
+   dishes.js (726)       nutrition.js (food vs supplement split)
+   supplements.js        storage.js  (StorageAdapter)
+   bloodwork.js          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
         run.js   (GPS runs)           runtime shape checks)
         body.js  (measurements)
+        photo.js  (meal photo annotate/share, detection-fail flow)
+        bloodwork.js  (Analyse → Blood)
 ```
 
 Rules:
@@ -299,7 +320,9 @@ Rules:
   controller changes.
 - Privacy invariants live in services: buddy summaries include
   measurements/runs only with their opt-in checkboxes (default off);
-  meal photos and GPS route never enter summaries.
+  meal photos, GPS route, blood work and supplement names/strengths never
+  enter summaries; the buddy photo share is the annotated image only,
+  with no extra text.
 
 ## Contextual Apple Health sync (2026-12-21)
 Sync is per-metric and on-demand only - never bulk. Steps card syncs
