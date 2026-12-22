@@ -7,7 +7,7 @@ the day's summary to your buddy on WhatsApp.
 
 **There is no backend, no database service and no login of our own.** The app
 runs natively inside the AI assistant you already use — **Claude** or
-**Muse** — and your entries, measurements, runs (including routes), buddy details and custom dishes
+**Muse** — and your entries, measurements, activities (run/walk/cycling, including routes), buddy details and custom dishes
 stay in *your own* Claude account, Muse sandbox, or browser. Nobody else,
 including the person who shared this repo with you, can see them.
 
@@ -54,7 +54,7 @@ person's copy is independent, which is exactly what keeps the data private.
 - **Air-fried veggies are mandatory before lunch** — lunch is only complete
   with the veggies plus a lunch main; either alone is half credit.
 - Optional items that never hurt your percentage: midday/evening snacks,
-  workout (running 1K/2K/3K/custom, functional, strength, burpees), calf
+  workout (running/walking/cycling, functional, strength, burpees), calf
   raises and eye-blinking breaks, supplements, soaked nuts, neuro mints
   (macro/micro tracking only, never in summaries).
 - **700+ dish database** — North/South Indian, Karnataka, Maharashtrian,
@@ -101,14 +101,21 @@ person's copy is independent, which is exactly what keeps the data private.
   Sunday prompt card. Weight can be typed in manually (Body tab or Today)
   or, in Muse, synced from Apple Health — the source is labelled and a
   manual weight is never overwritten by a sync.
-- **Live GPS run tracking (Analyse → Run):** start a run from the app —
-  live distance, current/average pace, per-km splits, GPS strength and route
-  drawn on a plain canvas (no map tiles, no subscription). Pause/resume/
-  finish, manual run entry, history, weekly distance/pace trend. Honest
-  limits: heart rate is not live in a web app (Muse attaches it afterwards
-  from Apple Health), and locking the phone may pause GPS, so keep the
-  screen on. Your route stays in your own sandbox/browser and is never sent
-  to your buddy.
+- **Live GPS activity tracking (Analyse → Activity):** pick Run, Walk or
+  Cycling and start from the app — live distance, current/average pace
+  (run/walk) or speed in km/h (cycling), per-km splits, GPS strength,
+  rough MET-based calorie estimate (labelled) and route drawn on a plain
+  canvas (no map tiles, no subscription). Per-activity GPS filtering
+  thresholds (a cycling descent is kept; the same jump on a walk is
+  rejected as a teleport). Pause/resume/finish, manual entry for any of
+  the three, history, weekly distance per activity. Saved runs from
+  before this feature migrate to type `run`. Cycling never counts as
+  steps, and run/walk activities never add to your step total (no
+  double-counting); manual steps/HR are never overwritten by a sync.
+  Honest limits: heart rate is not live in a web app (Muse attaches it
+  afterwards from Apple Health; Claude/browser use manual HR entry), and
+  locking the phone may pause GPS, so keep the screen on. Your route
+  stays in your own sandbox/browser and is never sent to your buddy.
 - **Supplements checklist:** tick what you took each day — vitamin D3
   (IU), K2 MK-7 (mcg), vitamin C, collagen, omega-3 EPA/DHA, magnesium,
   B12, iron, calcium, zinc, multivitamin, whey/protein, plus your own
@@ -159,9 +166,9 @@ person's copy is independent, which is exactly what keeps the data private.
   weekly), copy summary, Analyse with Muse, CSV (Excel) export, JSON
   backup export/import, clear day, erase all data. **Body measurements and
   weight are included in the buddy summary only if you tick the checkbox**
-  next to the preview — off by default, your call every time. Runs
-  (distance/time/pace only, never route) have their own separate checkbox,
-  also off by default.
+  next to the preview — off by default, your call every time. Run, Walk
+  and Cycling each have their own separate checkbox (distance/time and
+  pace or speed only, never route), all off by default.
 
 Nutrition figures are rough estimates for a typical serving — tracking aids,
 not medical advice. Glycemic-load/insulin curves are food-based estimates, not
@@ -242,11 +249,12 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    day.js                scoring.js                 analyse.js
    dishes.js (726)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
-   bloodwork.js  photos.js (meal-photo list/migration/retention)          summary.js  (SummaryChannel)
+   bloodwork.js  photos.js (meal-photo list/migration/retention)
+   activities.js (run/walk/cycling model)          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
-        run.js   (GPS runs)           runtime shape checks)
+        run.js   (GPS activities)           runtime shape checks)
         body.js  (measurements)
         photo.js  (multi-photo gallery, annotate/share, detection-fail flow)
         bloodwork.js  (Lab dashboard tab)
@@ -270,7 +278,7 @@ Rules:
   `StorageAdapter`) and select it in the composition root; no view or
   controller changes.
 - Privacy invariants live in services: buddy summaries include
-  measurements/runs only with their opt-in checkboxes (default off);
+  measurements and each activity type only with their opt-in checkboxes (default off);
   meal photos, GPS route, blood work and supplement names/strengths never
   enter summaries; the buddy photo share is the annotated image only,
   with no extra text.
@@ -279,7 +287,7 @@ Rules:
 Sync is per-metric and on-demand only - never bulk. Steps card syncs
 `step_count` for today (yesterday max); Weight card syncs latest
 `body_mass` with <=30-day lookback; workout/HR syncs only when attaching
-to a finished run. Long lookbacks (180d) caused incomplete coverage and
+to a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
 huge device backfills. Per-metric last-sync cache: skip if <15 min old
 unless forced. Completion updates only that card in place - no full app
 refresh/reload; tab, scroll and form state are preserved. Per-card
