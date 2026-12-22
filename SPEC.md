@@ -86,8 +86,11 @@ supplements, handful of soaked nuts, neuro mints, body measurements, mood.
 Skipped optional items read "(optional)" in summaries, not ❌.
 
 - **Workout:** multi-select chips — Running (1K/2K/3K buttons or custom km),
-  Functional training, Strength training, Burpees (counter in steps of 5 plus
-  exact entry) — plus a notes field.
+  Walking, Cycling, Functional training, Strength training, Burpees
+  (counter in steps of 5 plus exact entry) — plus a notes field. Saved
+  GPS/manual activities mirror into the running/walking/cycling chips and
+  km fields; they never write the step count (cycling is not steps, and
+  walk/run steps must not double-count against the phone step total).
 - **Calf raises / eye-blinking breaks:** counters toward a shared daily
   target (default 10 rounds); partial shows ⚠️ with "x/target".
 - **Neuro mints:** counter for macro/micro tracking only (per mint ≈ 6.5 kcal,
@@ -323,10 +326,10 @@ and calculated by Muse and added here automatically with a source note
 Claude/browser target custom dishes are manual-only, with user-entered
 values.
 
-## Analyse (Day / Week / Month / Body / Run tabs)
+## Analyse (Day / Week / Month / Body / Activity tabs)
 
 The Analyse tab (bottom bar: Today / Analyse / Lab / Send / Settings) has a
-segmented **Day | Week | Month | Body | Run** control. Lab reports have
+segmented **Day | Week | Month | Body | Activity** control. Lab reports have
 their own top-level **Lab** tab (see *Lab reports* below); Analyse shows a
 small link card to it, and an old `blood` subtab value falls back to Day. All figures are rough food-based
 estimates, labelled as such, never medical advice. Averages count only days
@@ -382,9 +385,10 @@ high ≥ 20 (scaled by reference limit ÷ 100).
   weight trend for the month.
 - **Body** (weekly measurements): see *Body measurements* below — body
   diagram with tape rings, latest vs previous, trends and history.
-- **Run** (live GPS runs): see *Live run tracking* below — start/pause/
-  resume/finish, live distance/pace/splits/GPS strength/route, history,
-  weekly distance and pace trend, manual entry.
+- **Activity** (live GPS run/walk/cycling): see *Live activity tracking*
+  below — activity picker, start/pause/resume/finish, live distance,
+  pace (run/walk) or speed km/h (cycling), splits, GPS strength, route,
+  history, weekly distance per activity, manual entry.
 - **Supplement ideas (food first)** on Week and Month: needs ≥ 3 days with
   logged food in the period; lists nutrients averaging under 75% of
   reference with food tips and "discuss with your doctor" framing and an
@@ -525,52 +529,81 @@ body fields so summaries and weight trends stay in sync.
   `settings.includeMeasurementsInSummary`); when ticked the summary carries
   the latest entry on/before that date with change vs the previous entry.
 
-## Live run tracking (GPS, no subscription)
+## Live activity tracking (GPS run / walk / cycling, no subscription)
 
-Free Strava-style run tracking from inside the tracker, using the phone's
-own GPS (`navigator.geolocation.watchPosition`, high accuracy). No account,
-no subscription, no map-tile service or API key.
+Free Strava-style activity tracking from inside the tracker, using the
+phone's own GPS (`navigator.geolocation.watchPosition`, high accuracy).
+No account, no subscription, no map-tile service or API key. Model code:
+`src/models/activities.js`; controller: `src/controllers/run.js`.
 
-- **Model:** a dated list `runs` in the same storage blob (blob version 3;
-  older blobs without `runs` load fine). Each run: `{ id, date, startedAt,
-  distanceM, durationSec, movingSec, splits[] (seconds per km), route[]
-  ({lat, lon, t} downsampled to ≤500 points), source: gps|manual|health,
-  hrAvgBpm, hrMaxBpm, notes }`. Sanitized on load/import to plausible
-  ranges; route capped and coordinates rounded. Saving a run also marks
-  that day's workout as running with total run km.
-- **Live screen (Analyse → Run, plus a Start-a-run card under Movement):**
-  Start / Pause / Resume / Finish & save / Discard. Live distance
-  (haversine), elapsed time, current pace (smoothed over ~30 s), average
-  pace, per-km splits (interpolated at each km boundary), GPS accuracy in
-  metres with a 0–5 bar signal-strength indicator, and the route polyline
-  drawn on a plain SVG canvas scaled to fit (no external tiles). A screen
-  wake lock is requested best-effort and re-requested when the app returns
-  to the foreground.
-- **GPS filtering:** fixes with accuracy worse than ~50 m, impossible jumps
-  (>12 m/s) and sub-2 m jitter do not add distance; rejected fixes still
-  update the accuracy display. Moving time accumulates only above
-  ~0.5 m/s. Pausing clears the last point so the pause gap never counts
-  as distance.
+- **Activity picker:** Run 🏃 / Walk 🚶 / Cycling 🚴 (Analyse → Activity,
+  plus Run/Walk/Cycling buttons on the Movement card). Run and Walk show
+  pace (min/km); Cycling shows speed (km/h). Per-km splits for all three
+  (cycling splits also show that km's average speed).
+- **Model:** a dated list `runs` in the same storage blob (legacy key;
+  blob version 6, older blobs load fine). Each activity: `{ id,
+  type: run|walk|cycling, date, startedAt, distanceM, durationSec,
+  movingSec, splits[] (seconds per km), route[] ({lat, lon, t}
+  downsampled to ≤500 points), source: gps|manual|health, hrAvgBpm,
+  hrMaxBpm, hrSource: manual|health|null, caloriesKcal (rough MET
+  estimate), notes }`. **Migration:** entries saved before Walk/Cycling
+  (no `type`) load as `type: "run"`; aliases (walking, bike…) normalise.
+  Sanitized on load/import to plausible ranges; route capped and
+  coordinates rounded. Saving an activity mirrors it into that day's
+  workout chip + km field for its type only.
+- **Live screen:** Start / Pause / Resume / Finish & save / Discard. Live
+  distance (haversine), elapsed time, current pace/speed (smoothed over
+  ~30 s), average pace/speed, per-km splits (interpolated at each km
+  boundary), GPS accuracy in metres with a 0–5 bar signal-strength
+  indicator, rough calorie estimate, and the route polyline drawn on a
+  plain SVG canvas scaled to fit (no external tiles). A screen wake lock
+  is requested best-effort and re-requested on return to foreground.
+- **Per-activity GPS filtering:** fixes with accuracy worse than ~50 m do
+  not add distance. Jump/teleport rejection uses a per-activity speed
+  ceiling — Walk 6 m/s, Run 12 m/s, Cycling 25 m/s — so a genuine cycling
+  descent is kept while the same jump on a walk is rejected. Sub-threshold
+  jitter (2 m walk/run, 5 m cycling) is ignored; rejected fixes still
+  update the accuracy display. Moving time accumulates only above the
+  activity's moving-speed floor (walk 0.4, run 0.5, cycling 1.0 m/s).
+  Pausing clears the last point so the pause gap never counts as distance.
+- **Calories:** rough MET-based estimate only, always labelled
+  ("~kcal, rough MET estimate"): MET from the activity's average-speed
+  band × body weight (latest known weight, else an assumed 70 kg, flagged
+  as assumed) × moving hours. Never presented as measured.
+- **Movement/steps context:** activities **never** write the day's step
+  count — cycling is not steps, and walk/run steps are already in the
+  phone step total when it syncs (adding them would double-count). Steps
+  carry a source (`manual` | `health`); a manual step entry is never
+  overwritten by an Apple Health sync.
 - **Permission states:** unsupported geolocation, permission denied,
   timeout and unavailable each show clear guidance (allow location in
   Settings, move outdoors) and manual entry remains available.
-- **Manual entry fallback:** date, distance (km), time (minutes), notes;
-  pace calculated. History list with view/delete; weekly stats (distance,
-  run count, average pace, longest) and an 8-week distance trend.
-- **Honest limits (state these in UI/docs):** heart rate is **not live** —
-  a web app cannot stream Watch HR; in Muse, Apple Health workout sync
-  attaches avg/max HR (and can reconcile distance) to the finished run
-  afterwards. Background GPS is fragile: locking the screen or switching
-  apps may pause location updates, so keep the tracker open with the
-  screen on. GPS accuracy varies with surroundings.
+- **Manual entry fallback:** activity type, date, distance (km), time
+  (minutes), optional avg HR, notes; pace/speed and calorie estimate
+  calculated. History list (all types) with view/delete; weekly distance
+  per activity plus all-activity total and an 8-week distance trend.
+- **Heart rate:** **not live** — a web app cannot stream Watch HR. In
+  Muse, Apple Health HR attaches afterwards to ONE finished activity,
+  contextually: the host pushes `window.__trackerSyncActivityHr(idOrActivity,
+  hrAvg, hrMax)` (legacy `__trackerSyncRunHr`) or answers
+  `window.__trackerFetchActivityHr(activityWithoutRoute)` ->
+  `{hrAvgBpm, hrMaxBpm}` on finish / Attach tap. A manually entered HR is
+  never overwritten. Claude/browser copies have no host hook and use
+  manual HR entry (manual form or activity detail). Background GPS is
+  fragile: locking the screen or switching apps may pause location
+  updates, so keep the tracker open with the screen on. GPS accuracy
+  varies with surroundings.
 - **Privacy:** route coordinates stay in the user's own sandbox/browser,
   labelled as such. They are in the JSON backup (the user's own file) but
-  **never** in the buddy summary, CSV or Analyse prompts. Run
-  distance/time/pace appear in the WhatsApp/email summary only when the
-  user ticks the separate include-runs checkbox (default off,
-  `settings.includeRunsInSummary`). CSV carries per-day run distance/time/
-  pace/avg-HR columns. Analyse prompts (Run tab; appended to Week/Month)
-  carry run stats without coordinates.
+  **never** in the buddy summary, CSV or Analyse prompts. Each activity
+  type's distance/time and pace-or-speed appear in the WhatsApp/email
+  summary (including the workout line) only when the user ticks that
+  type's own include checkbox — Run, Walk and Cycling are separate,
+  **all default off** (`settings.includeActivitiesInSummary`; the legacy
+  `settings.includeRunsInSummary` migrates to the Run opt-in only, never
+  Walk/Cycling). CSV carries per-day distance/time/pace-or-speed/avg-HR/
+  est-kcal columns per activity type. Analyse prompts (Activity tab;
+  appended to Week/Month) carry activity stats without coordinates.
 
 ## Muse milestone notifications (Muse-native)
 
@@ -631,8 +664,9 @@ calf raises and eye-blinking `x/target times`; supplements (tick only —
 names/strengths are private); steps; soaked
 nuts; night detox; meditation; yoga nidra; body measurements/weight **only if the
 consent checkbox is ticked** (latest entry + change vs previous; otherwise
-no measurement values at all); run distance/time/pace **only if the
-separate include-runs checkbox is ticked** (route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (annotated photos are shared only via each photo's separate **Send picture to buddy** button on explicit tap — image only, no extra text — never in this daily summary); **blood work never**; final line
+no measurement values at all); run/walk/cycling distance/time and
+pace-or-speed **only for activity types whose own include checkbox is
+ticked** (all default off; route coordinates never); mood if present; estimated kcal/protein/glycemic load if food logged; meal photos **never** (annotated photos are shared only via each photo's separate **Send picture to buddy** button on explicit tap — image only, no extra text — never in this daily summary); **blood work never**; final line
 `Done: x/9 items, y% overall`. Neuro mints never appear. WhatsApp sends via
 `wa.me/<buddy number>` (10-digit numbers get country code 91 prefixed; blank
 number opens the contact picker). Email uses `mailto:` to the buddy email
@@ -643,7 +677,7 @@ score (measurements, if consented, appear once in the daily summary, not
 repeated per day).
 
 **Analyse with Muse / Claude (primary, native — not copy-paste):** every
-Analyse tab (Day/Week/Month/Body/Run) and the Send tab has an *Analyse … with
+Analyse tab (Day/Week/Month/Body/Activity) and the Send tab has an *Analyse … with
 Muse* button. In a Muse-built copy it runs native analysis — an in-app AI
 action over the tracker data, or handing the period to the user's Muse in
 chat — and shows the result in the tracker/chat with no copy-paste. In the
@@ -661,7 +695,8 @@ the rough-estimate caveat.
 **CSV export** (Excel-compatible, UTF-8 BOM): one row per logged day — date,
 completion %, items done, hot water, jeera, per-meal text/kcal/protein,
 air-fried veggies, sautéed vegetables, rotis (lunch/dinner), steps, workout,
-running km, burpees, run distance/time/pace/avg HR, calf/eye rounds, supplements, soaked nuts, neuro mints,
+running km, burpees, per-activity (run/walk/cycling) distance/time/
+pace-or-speed/avg HR/est. kcal, calf/eye rounds, supplements, soaked nuts, neuro mints,
 night detox, meditation, yoga nidra, body measurements, mood, day totals
 (kcal, protein, carbs, fat, fibre, iron, calcium, vit C, B12, B6, caffeine,
 estimated glycemic load), supplements taken (names × servings — the user's
@@ -669,17 +704,18 @@ own export), and micro totals (vitamin D IU, K2 mcg, magnesium, zinc,
 potassium, sodium, folate, vitamin A, vitamin E, EPA, DHA, collagen).
 Blood work is not in the CSV; it travels only in the JSON backup.
 
-**JSON backup:** `{ version: 5, settings, entries, measurements, runs, bloodWork }` export/import (older versions still import; meal photos are stripped from the export and legacy single-photo entries migrate to `meal.photos[]` on import). Import
+**JSON backup:** `{ version: 6, settings, entries, measurements, runs, bloodWork }` export/import (older versions still import; meal photos are stripped from the export and legacy single-photo entries migrate to `meal.photos[]` on import). Import
 sanitizes everything (settings first so custom dishes resolve), never trusts
-raw JSON, and merges by date. **Clear day** keeps body measurements and runs.
-**Erase all** deletes entries, settings, measurements, runs and blood work after confirmation.
+raw JSON, and merges by date. **Clear day** keeps body measurements and activities.
+**Erase all** deletes entries, settings, measurements, activities and blood work after confirmation.
 
 ## Settings
 
 Buddy WhatsApp number, buddy/summary email, **include-measurements-in-
 summary consent checkbox (default off; same control on Send tab and in
-Settings)**, **include-runs-in-summary consent checkbox (default off;
-distance/time/pace only, never route)**, **"Auto-clear meal photos at end
+Settings)**, **per-activity include-in-summary consent checkboxes for
+Run, Walk and Cycling (all default off; distance/time and pace-or-speed
+only, never route)**, **"Auto-clear meal photos at end
 of day" toggle (default off; previous days' meal photos deleted
 automatically on app open/new day, plus a "Clear today's photos" button;
 7-day deletion remains the baseline; logged dishes always remain)**,
@@ -697,7 +733,7 @@ old backups keep working.
 
 The app code is platform-neutral except for one adapter with async
 `get(key)`, `set(key, value)`, `delete(key)` over string values, storing one
-JSON blob (`{ version: 5, settings, entries, measurements, runs, bloodWork }`) under a single key:
+JSON blob (`{ version: 6, settings, entries, measurements, runs, bloodWork }`) under a single key:
 
 1. **Claude:** `window.storage` with `shared=false` (private per user).
 2. **Muse:** the space's sandbox database (fullstack) — same blob shape or
@@ -739,7 +775,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
-        run.js   (GPS runs)           runtime shape checks)
+        run.js   (GPS activities)           runtime shape checks)
         body.js  (measurements)
         photo.js  (multi-photo gallery, annotate/share, detection-fail flow)
         bloodwork.js  (Lab dashboard tab)
@@ -763,7 +799,7 @@ Rules:
   `StorageAdapter`) and select it in the composition root; no view or
   controller changes.
 - Privacy invariants live in services: buddy summaries include
-  measurements/runs only with their opt-in checkboxes (default off);
+  measurements and each activity type only with their opt-in checkboxes (default off);
   meal photos, GPS route, blood work and supplement names/strengths never
   enter summaries; the buddy photo share payload is the annotated image
   only, with no text.
@@ -772,7 +808,7 @@ Rules:
 Sync is per-metric and on-demand only - never bulk. Steps card syncs
 `step_count` for today (yesterday max); Weight card syncs latest
 `body_mass` with <=30-day lookback; workout/HR syncs only when attaching
-to a finished run. Long lookbacks (180d) caused incomplete coverage and
+to a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
 huge device backfills. Per-metric last-sync cache: skip if <15 min old
 unless forced. Completion updates only that card in place - no full app
 refresh/reload; tab, scroll and form state are preserved. Per-card
