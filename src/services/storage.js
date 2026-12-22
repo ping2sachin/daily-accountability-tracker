@@ -4,6 +4,7 @@ import { sanitizeCustomSupplements, sanitizeSupplementStrengths } from "../model
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 import { sanitizeSupplementSuggestions } from "../models/supplement-suggestions.js";
 import { pruneMealPhotos } from "../models/photos.js";
+import { activitySummaryOptIns } from "../models/activities.js";
 export function createStorageService(ctx) {
   const { $, goals, measurementsFromEntries, renderAll, sanitizeCustomDishes, sanitizeDay, sanitizeMeasurements, sanitizeRuns } = ctx;
   // Storage adapter: the only platform-specific code in the app.
@@ -101,7 +102,10 @@ export function createStorageService(ctx) {
       onboarded: raw.onboarded === true,
       milestoneNotifications: raw.milestoneNotifications !== false,
       includeMeasurementsInSummary: raw.includeMeasurementsInSummary === true,
-      includeRunsInSummary: raw.includeRunsInSummary === true,
+      // Per-activity opt-ins (all default off); legacy includeRunsInSummary
+      // migrates to the Run opt-in only, never Walk/Cycling.
+      includeActivitiesInSummary: activitySummaryOptIns(raw),
+      includeRunsInSummary: activitySummaryOptIns(raw).run,
       autoClearMealPhotosDaily: raw.autoClearMealPhotosDaily === true,
       measurementUnit: raw.measurementUnit === "inches" ? "inches" : "cm",
       goals: { ...base.goals, ...(raw.goals && typeof raw.goals === "object" ? raw.goals : {}) },
@@ -131,7 +135,7 @@ export function createStorageService(ctx) {
   }
   async function persist() {
     await storage.set(STORAGE_KEY,
-      JSON.stringify({ version: 5, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }));
+      JSON.stringify({ version: 6, settings: ctx.state.settings, entries: Object.fromEntries(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }));
   }
   async function saveSettings() { await persist(); }
   function scheduleSave() {
