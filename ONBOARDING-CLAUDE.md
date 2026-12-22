@@ -44,7 +44,7 @@ chat instead — the result must be the same.
 4. **Keep every feature** from SPEC.md: 9 required items with partial credit,
    mandatory air-fried veggies before lunch, optional items excluded from
    the percentage, 700+ dish database with alias-aware search and
-   add-your-own-dish, Analyse Day/Week/Month/Body/Run tabs plus the dedicated Lab reports tab (Body = weekly
+   add-your-own-dish, Analyse Day/Week/Month/Body/Activity tabs plus the dedicated Lab reports tab (Body = weekly
    weight/tape measurements with body diagram, cm/inches toggle, trends;
    weight is manual entry in Claude/browser copies — no Apple HealthKit
    access — labelled "manual"; Muse copies may sync it from HealthKit),
@@ -103,14 +103,18 @@ chat instead — the result must be the same.
    notifications. (The Muse target adds proactive milestone check-ins;
    the `milestoneNotifications` setting is stored but only Muse acts on
    it.) Analyse buttons inside the artifact remain the Claude-native extra.
-   Live run tracking uses browser geolocation inside the artifact: it
-   needs location permission, works best outdoors with the screen on
-   (locking/switching may pause GPS), and heart rate is not live — Claude
-   copies have no Apple Health attach, so HR stays blank unless entered
-   via manual notes. Route stays in the user's Claude storage and never
-   goes in the buddy summary (runs only via the default-off checkbox,
-   distance/time/pace only). Verify the permission-denied state shows
-   clear guidance and manual run entry works.
+   Live activity tracking (Run/Walk/Cycling picker; pace for run/walk,
+   speed km/h for cycling, per-km splits, rough MET calorie estimate
+   labelled, per-activity GPS jump thresholds) uses browser geolocation
+   inside the artifact: it needs location permission, works best
+   outdoors with the screen on (locking/switching may pause GPS), and
+   heart rate is not live — Claude copies have no Apple Health attach,
+   so HR is manual entry only. Route stays in the user's Claude storage
+   and never goes in the buddy summary (each activity type only via its
+   own default-off checkbox, distance/time and pace-or-speed only);
+   cycling never counts as steps and activities never add to the step
+   total. Verify the permission-denied state shows clear guidance and
+   manual entry works for each activity type.
 7. **Verify before publishing:** tick items and watch the percentage move;
    lunch main alone shows partial + "Air fried veggies - not had"; search
    "oats" finds oats upma; every meal card's 📷 Snap / upload button opens
@@ -118,7 +122,7 @@ chat instead — the result must be the same.
    dish asks the user for its values — no web-research claim), annotates
    the picture, and Send picture to buddy shares the image only;
    supplements tick into Analyse totals labelled food vs supplement;
-   Analyse Day/Week/Month/Body/Run tabs and the Lab dashboard render with
+   Analyse Day/Week/Month/Body/Activity tabs and the Lab dashboard render with
    empty states; add a custom dish, reload, find it again; summary
    preview matches SPEC.md order; **measurement consent checkbox unticked
    (default) = no measurement/weight values in the summary, ticked = latest
@@ -187,7 +191,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
-        run.js   (GPS runs)           runtime shape checks)
+        run.js   (GPS activities)           runtime shape checks)
         body.js  (measurements)
         photo.js  (meal photo annotate/share, detection-fail flow)
         bloodwork.js  (Lab dashboard tab)
@@ -211,7 +215,7 @@ Rules:
   `StorageAdapter`) and select it in the composition root; no view or
   controller changes.
 - Privacy invariants live in services: buddy summaries include
-  measurements/runs only with their opt-in checkboxes (default off);
+  measurements and each activity type only with their opt-in checkboxes (default off);
   meal photos, GPS route, blood work and supplement names/strengths never
   enter summaries; the buddy photo share is the annotated image only,
   with no extra text.
