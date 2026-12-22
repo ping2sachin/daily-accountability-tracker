@@ -7,11 +7,12 @@ Pointer file for any coding agent opening this repository.
   behaviour), then the reference implementation: `index.html`,
   `styles.css`, `app.js` (thin entry) and `src/` modules.
 - Architecture: modular MVC, no build step. `src/models/` (state, day,
-  constants, 726-dish database, supplements catalogue, blood work),
+  constants, 726-dish database, supplements catalogue, blood work,
+  activities — run/walk/cycling types, GPS thresholds, MET calories),
   `src/services/` (scoring, nutrition with food-vs-supplement split,
   summary, storage adapter, health hooks, dish repository),
   `src/views/` (today, dashboard, analyse), `src/controllers/`
-  (settings, run, body, photo, bloodwork), `src/interfaces/contracts.js`
+  (settings, run (GPS activities), body, photo, bloodwork), `src/interfaces/contracts.js`
   (StorageAdapter, DishRepository, HealthProvider, SummaryChannel,
   PhotoHost hooks). Composition root is `src/main.js`; cross-module calls
   go through its `ctx` bag.
