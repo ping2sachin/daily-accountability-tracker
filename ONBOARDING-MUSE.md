@@ -23,7 +23,7 @@ passwords in chat.
 
 1. **Read the repo.** At minimum: `README.md`, `SPEC.md`, this file, and the
    reference implementation `index.html`, `styles.css`, `app.js` and `src/`
-   (models/services/views/controllers/interfaces; live GPS runs in
+   (models/services/views/controllers/interfaces; live GPS activities in
    `src/controllers/run.js`, measurements/weight in `src/controllers/body.js`,
    dish database in `src/models/dishes.js`).
    The spec is authoritative for behaviour; the code is the reference for
@@ -106,7 +106,7 @@ passwords in chat.
      zinc, multivitamin, whey/protein), strengths editable in Settings,
      custom supplements addable; daily log counts into macro/micro totals
      labelled food vs supplement. Names/strengths never go to the buddy.
-   - Analyse tab with Day | Week | Month | Body | Run segmented tabs per SPEC.md
+   - Analyse tab with Day | Week | Month | Body | Activity segmented tabs per SPEC.md
      (macro + vitamin + mineral bars vs RDA-ish references, food-vs-
      supplement source split, "≥" gaps for unknown micros — never invented)
      plus a dedicated top-level **Lab** tab (private lab dashboard:
@@ -162,11 +162,18 @@ passwords in chat.
    (Reference app: `window.__trackerApplyHealthWeight(date, kg)` implements
    exactly this rule; `src/controllers/body.js` `applyHealthWeight`/`saveManualWeight`.) If Apple Health is not connected or has no
    data, say so plainly and keep manual entry — do not pretend it is synced.
-   **Workouts/runs:** also sync Apple Health workouts; match a workout to a
-   saved GPS/manual run by date/time and attach avg/max heart rate (and
-   reconcile distance only with the user's knowledge — never silently
-   overwrite a GPS run's distance or a manual entry). If no workout has
-   synced, say so; live HR during a run is not available to a web space.
+   **Workouts/activities:** also sync Apple Health workouts contextually;
+   match a workout to ONE saved GPS/manual run/walk/cycling activity by
+   date/time/type and attach avg/max heart rate via
+   `window.__trackerSyncActivityHr(activityOrId, hrAvg, hrMax)` (legacy
+   name `__trackerSyncRunHr`), or answer
+   `window.__trackerFetchActivityHr(activityWithoutRoute)` ->
+   `{hrAvgBpm, hrMaxBpm}` when the app finishes an activity or the user
+   taps Attach. Never overwrite a manual HR, a GPS distance or a manual
+   entry; manual steps are likewise never overwritten, cycling never
+   counts as steps, and activities never add to the step total. If no
+   workout has synced, say so; live HR during an activity is not
+   available to a web space.
 5. **Milestone notifications (Muse-native):** offer to set up scheduled
    check-ins per SPEC.md's "Muse milestone notifications" section —
    morning start, pre-lunch air-fried veggies reminder, evening steps
@@ -221,17 +228,22 @@ passwords in chat.
      summary; edit a value and check the edited value sticks. Confirm the
      learned dish is in the user's backup export and was **not** committed
      to the shared repo.
-   - Live run tracking (Analyse → Run + Start-a-run card under Movement)
-     per SPEC.md: GPS start/pause/resume/finish, live distance/pace/
-     splits/GPS strength/route canvas, manual entry, history, weekly
-     trend. Verify the GPS permission flow on the user's phone (allow
-     location, short outdoor test walk/run, distance moves, splits and
-     route appear, finish saves). State the limits plainly: HR is not
-     live (attach from Apple Health after), locking the screen may pause
-     GPS so keep it on, route stays in the sandbox and never goes to the
-     buddy (runs in summary only via its own default-off checkbox,
-     distance/time/pace only).
-   - Analyse Day/Week/Month/Body/Run tabs and the Lab dashboard tab render (sparse-data empty states
+   - Live activity tracking (Analyse → Activity + Run/Walk/Cycling card
+     under Movement) per SPEC.md: activity picker, GPS
+     start/pause/resume/finish, live distance, pace (run/walk) or speed
+     km/h (cycling), per-km splits, GPS strength, route canvas (no map
+     tiles), rough MET calorie estimate labelled, manual entry for each
+     type, history, weekly distance per activity; legacy runs migrate to
+     type run. Verify the GPS permission flow on the user's phone (allow
+     location, short outdoor test walk/run/cycle, distance moves, splits
+     and route appear, finish saves). State the limits plainly: HR is not
+     live (attach from Apple Health after; manual HR never overwritten),
+     locking the screen may pause GPS so keep it on, route stays in the
+     sandbox and never goes to the buddy (each activity type in the
+     summary only via its own default-off checkbox, distance/time and
+     pace-or-speed only), cycling is not steps and activities never add
+     to the step total.
+   - Analyse Day/Week/Month/Body/Activity tabs and the Lab dashboard tab render (sparse-data empty states
      included); a saved measurement shows on the diagram/list with delta
      chips and waist-hip ratio, cm/inches toggle converts display only,
      totals move when a meal is logged, month heatmap tap opens that day;
@@ -261,7 +273,7 @@ passwords in chat.
    rough nutrition and remember it in their personal dish database for
    next time, values editable, nothing sent to the shared repo), where
    to set the buddy
-   number, how Send works, the Day/Week/Month/Body/Run Analyse tabs and the Lab reports tab (Sunday
+   number, how Send works, the Day/Week/Month/Body/Activity Analyse tabs and the Lab reports tab (Sunday
    measurements ritual), the milestone
    notifications you set up (and how to turn them off), the measurement
    consent checkbox on Send (measurements reach the buddy only if ticked),
@@ -321,7 +333,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
                          health.js   (HealthProvider hooks)
         src/controllers/            src/interfaces/
         settings.js                 contracts.js (JSDoc typedefs +
-        run.js   (GPS runs)           runtime shape checks)
+        run.js   (GPS activities)           runtime shape checks)
         body.js  (measurements)
         photo.js  (meal photo annotate/share, detection-fail flow)
         bloodwork.js  (Lab dashboard tab)
@@ -345,7 +357,7 @@ Rules:
   `StorageAdapter`) and select it in the composition root; no view or
   controller changes.
 - Privacy invariants live in services: buddy summaries include
-  measurements/runs only with their opt-in checkboxes (default off);
+  measurements and each activity type only with their opt-in checkboxes (default off);
   meal photos, GPS route, blood work and supplement names/strengths never
   enter summaries; the buddy photo share is the annotated image only,
   with no extra text.
@@ -354,7 +366,7 @@ Rules:
 Sync is per-metric and on-demand only - never bulk. Steps card syncs
 `step_count` for today (yesterday max); Weight card syncs latest
 `body_mass` with <=30-day lookback; workout/HR syncs only when attaching
-to a finished run. Long lookbacks (180d) caused incomplete coverage and
+to a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
 huge device backfills. Per-metric last-sync cache: skip if <15 min old
 unless forced. Completion updates only that card in place - no full app
 refresh/reload; tab, scroll and form state are preserved. Per-card
