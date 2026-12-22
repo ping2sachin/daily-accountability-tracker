@@ -10,8 +10,8 @@ export function createDayModel(ctx) {
   function emptyDay() {
     const meals = {}; for (const m of MEALS) meals[m.id] = emptyMeal(m);
     return {
-      hotWater: 0, jeeraWater: false, airFriedVeggies: false, meals, steps: 0,
-      workout: { types: [], runKm: null, burpees: 0, notes: "" },
+      hotWater: 0, jeeraWater: false, airFriedVeggies: false, meals, steps: 0, stepsSource: null, // "manual" | "health" | null; manual steps never overwritten by sync
+      workout: { types: [], runKm: null, walkKm: null, cyclingKm: null, burpees: 0, notes: "" },
       calfRaises: 0, eyeBlinking: 0, supplements: false, supplementLog: [], soakedNuts: false,
       neuroMints: 0, nightDetox: false, meditation: false, yogaNidra: false,
       body: { weightKg: null, weightSource: null, waistCm: null, hipsCm: null, chestCm: null, armsCm: null, thighsCm: null },
@@ -25,7 +25,10 @@ export function createDayModel(ctx) {
     const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
     const bool = (v) => v === true;
     day.hotWater = num(raw.hotWater); day.jeeraWater = bool(raw.jeeraWater);
-    day.steps = num(raw.steps); day.calfRaises = num(raw.calfRaises);
+    day.steps = Math.max(0, num(raw.steps));
+    day.stepsSource = day.steps > 0
+      ? (raw.stepsSource === "health" ? "health" : "manual") : null;
+    day.calfRaises = num(raw.calfRaises);
     day.eyeBlinking = num(raw.eyeBlinking);
     day.supplementLog = sanitizeSupplementLog(raw.supplementLog);
     // Legacy single tick kept: true if ticked the old way or anything logged.
@@ -36,8 +39,9 @@ export function createDayModel(ctx) {
     day.mood = ["😞", "😐", "🙂", "😄"].includes(raw.mood) ? raw.mood : null;
     if (raw.workout && typeof raw.workout === "object") {
       day.workout.types = Array.isArray(raw.workout.types)
-        ? raw.workout.types.filter((t) => ["running", "functional", "strength", "burpees"].includes(t)) : [];
-      day.workout.runKm = Number.isFinite(+raw.workout.runKm) && raw.workout.runKm != null ? +raw.workout.runKm : null;
+        ? raw.workout.types.filter((t) => ["running", "walking", "cycling", "functional", "strength", "burpees"].includes(t)) : [];
+      for (const k of ["runKm", "walkKm", "cyclingKm"])
+        day.workout[k] = Number.isFinite(+raw.workout[k]) && raw.workout[k] != null ? +raw.workout[k] : null;
       day.workout.burpees = num(raw.workout.burpees);
       day.workout.notes = String(raw.workout.notes ?? "").slice(0, 500);
     }
