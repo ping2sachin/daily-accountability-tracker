@@ -272,7 +272,7 @@ footer{text-align:center;padding:16px 0 8px}
 .analysis-result h3{margin:0 0 8px}
 .analysis-text{white-space:normal;line-height:1.5}
 
-/* live run tracking */
+/* live activity tracking (run/walk/cycling) */
 .segmented{grid-template-columns:repeat(5,1fr)}
 @media(max-width:560px){.segmented button{font-size:.92rem;padding:0 2px}}
 .run-card{border-color:var(--green)}
@@ -291,6 +291,8 @@ footer{text-align:center;padding:16px 0 8px}
 .run-controls .btn{flex:1}
 .run-error{background:#fdecec;border-radius:12px;padding:11px 13px;font-weight:650}
 .run-route{background:#f2f7f2;border-radius:14px}
+.activity-picker{grid-template-columns:repeat(3,1fr);margin:10px 0}
+.activity-picker button.active{background:var(--green);color:#fff}
 
 /* Meal photo, supplements, blood work, nutrient sections */
 .meal-photo{margin-bottom:10px}
