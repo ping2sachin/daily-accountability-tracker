@@ -6,7 +6,8 @@ export const DEFAULT_SETTINGS = {
   dishCorrections: [],     // photo/manual dish corrections learned locally (never shared)
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
   includeMeasurementsInSummary: false, // consent: measurements in buddy summary ONLY if ticked
-  includeRunsInSummary: false, // consent: run distance/pace in buddy summary ONLY if ticked (never route)
+  includeRunsInSummary: false, // legacy consent flag; migrates to the Run opt-in below
+  includeActivitiesInSummary: { run: false, walk: false, cycling: false }, // per-activity buddy-summary opt-in, ALL default off; route never sent
   autoClearMealPhotosDaily: false, // opt-in: previous days' meal photos deleted on app open/new day (7-day auto-delete always applies)
   measurementUnit: "cm", // "cm" | "inches" — display only; stored in cm
   goals: { stepsGoal: 5000, hotWaterGoal: 2, breaksGoal: 10, targetWeightKg: null, reference: "male" },
