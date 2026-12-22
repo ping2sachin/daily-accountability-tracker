@@ -19,12 +19,35 @@
 //                                      Claude/browser: manual entry only)
 // @property {(date:string,weightKg:number)=>Promise<{applied:boolean}>} applyHealthWeight
 //   Manual weights are NEVER overwritten by a sync.
+// @property {(date:string,steps:number)=>{applied:boolean}} applyHealthSteps
+//   Contextual per-date steps; manual steps NEVER overwritten. Activities
+//   never write steps (cycling is not steps; no walk/run double-count).
+// @property {(activityOrId:any,hrAvgBpm:number,hrMaxBpm:number)=>{applied:boolean}}
+//   applyHealthActivityHr — contextual HR attach for ONE finished
+//   run/walk/cycling activity (host: window.__trackerSyncActivityHr push,
+//   or window.__trackerFetchActivityHr(activityWithoutRoute) answering
+//   {hrAvgBpm, hrMaxBpm}). Manual HR is NEVER overwritten. Claude/browser:
+//   manual HR entry only.
+//
+// @typedef {Object} Activity  (src/models/activities.js; stored in the
+//   legacy `runs` list, legacy entries without type migrate to "run")
+// @property {string} id @property {"run"|"walk"|"cycling"} type
+// @property {string} date @property {string} startedAt
+// @property {number} distanceM @property {number} durationSec
+// @property {number} movingSec @property {number[]} splits  per-km seconds
+// @property {Array<{lat:number,lon:number,t?:number}>} route  PRIVATE:
+//   own sandbox/browser only, no map tiles, never in summary/CSV/prompts
+// @property {"gps"|"manual"|"health"} source
+// @property {number|null} hrAvgBpm @property {number|null} hrMaxBpm
+// @property {"manual"|"health"|null} hrSource
+// @property {number|null} caloriesKcal  rough MET estimate, always labelled
 //
 // @typedef {Object} SummaryChannel   (buddy WhatsApp / email / copy / CSV / JSON)
 // @property {(key?:string,opts?:Object)=>string} buildSummary
 //   Measurements/weight included ONLY if settings.includeMeasurementsInSummary;
-//   run line ONLY if settings.includeRunsInSummary; route, meal photos and
-//   blood work NEVER. Supplements appear only as a tick, never names/strengths.
+//   each activity type ONLY if settings.includeActivitiesInSummary[type]
+//   (all default off; legacy includeRunsInSummary = Run opt-in only);
+//   route, meal photos and blood work NEVER. Supplements tick only.
 //
 // @typedef {Object} MealPhoto  (src/models/photos.js; meal.photos[], max 6
 //   per meal, legacy meal.photo migrates into the list on load)
@@ -62,7 +85,7 @@
 //
 // @typedef {Object} AppState  (src/models/state.js - single mutable model)
 // @property {Object} settings @property {Map<string,Object>} entries
-// @property {Array<Object>} measurements @property {Array<Object>} runs
+// @property {Array<Object>} measurements @property {Array<Activity>} runs
 // @property {Object} bloodWork  private reports; never in buddy summary
 // @property {string} selectedDate @property {string} analysisTab
 // @property {string|null} analysisMonth
