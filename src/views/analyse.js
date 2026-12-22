@@ -1,4 +1,4 @@
-// Analyse view/controller: Day/Week/Month tabs (Body/Run delegated to their
+// Analyse view/controller: Day/Week/Month tabs (Body/Activity delegated to their
 // controllers). Lab reports live on the top-level Lab tab, not here.
 import { MEALS, REFERENCES } from "../models/constants.js";
 export function createAnalyseView(ctx) {
@@ -401,7 +401,7 @@ export function createAnalyseView(ctx) {
     const ref = refFor();
     const caveat = "Glycemic-load figures are rough food-based estimates, not measured insulin or blood sugar. Give practical Indian-food fixes, no medical advice or supplement doses.";
     if (kind === "day") return aiPrompt();
-    if (kind === "run") return `Please analyse my running from my Daily Accountability tracker. Comment on weekly distance, pace trend, consistency and one practical focus for next week. No medical advice or diagnoses. Route coordinates are intentionally not included.\n\n${runsSummaryText()}`;
+    if (kind === "run") return `Please analyse my run/walk/cycling activities from my Daily Accountability tracker. Comment on weekly distance per activity, pace/speed trend, consistency and one practical focus for next week. Calorie figures are rough MET estimates. No medical advice or diagnoses. Route coordinates are intentionally not included.\n\n${runsSummaryText()}`;
     if (kind === "body") return `Please analyse my weekly body measurements from my Daily Accountability tracker. Comment on weight and tape-measurement trends, waist-hip ratio, and what to focus on next. No medical advice or diagnoses.\n\n${measurementsSummaryText()}${goals().targetWeightKg != null ? `\nTarget weight: ${goals().targetWeightKg} kg.` : ""}`;
     if (kind === "week") {
       const keys = Array.from({ length: 7 }, (_, i) => addDays(ctx.state.selectedDate, i - 6));
