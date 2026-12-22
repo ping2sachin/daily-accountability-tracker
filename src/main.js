@@ -34,7 +34,7 @@ const LATE = ["renderAll","renderDashboard","renderChecklist","changed","persist
   "bindAnalyseButtons","analyseName","barRow","glCurveSvg","weightTrendSvg","glRating",
   "mealHasFood","lunchHasMain","lunchScore","addDays","todayKey","prettyDate","download",
   "$","esc","clamp01","round","fmtDuration","fmtPace","paceSecPerKm","runsOn","runsSummaryText",
-  "runSummaryLine","runCard","renderRunAnalysis","bindRunAnalysis","sanitizeRuns",
+  "runSummaryLine","activitySummaryLines","activitiesSummaryText","runCard","activityCard","renderRunAnalysis","bindRunAnalysis","sanitizeRuns","applyHealthSteps","syncActivityCheckboxes",
   "sanitizeMeasurements","measurementsFromEntries","measurementDue","waistHipRatio","fmtLen",
   "measurementsSummaryText","measurementSummaryLine","renderBodyAnalysis","bindBodyAnalysis",
   "weightSourceLabel","saveManualWeight","zeroNutrition","addNutrition",
