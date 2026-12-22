@@ -27,7 +27,7 @@ import { MAX_MEAL_PHOTOS, addMealPhoto, clearDayPhotos, entriesWithoutPhotos,
          isPhotoExpired, migrateMealPhotos, pruneMealPhotos, removeMealPhoto }
   from "../src/models/photos.js";
 
-assert.equal(DISHES.length, 726, "726 dishes preserved");
+assert.equal(DISHES.length, 731, "731 dishes preserved");
 const ctx = {};
 Object.assign(ctx, createUtils(ctx));
 ctx.state = createState(ctx.todayKey());
@@ -41,6 +41,14 @@ Object.assign(ctx, createSummaryService(ctx));
 
 assert.ok(ctx.searchDishes("oats upma").length >= 1, "oats upma searchable");
 assert.ok(ctx.searchDishes("uppittu").length >= 1, "alias search works");
+assert.equal(ctx.searchDishes("sorry sugar").length, 5, "5 Sorry Sugar flavours searchable");
+for (const q of ["hazel almond latte","silk chocolate mocha","sea salt caramel",
+                 "french vanilla cloud","butter gooey toffee","coffee premix"])
+  assert.ok(ctx.searchDishes(q).some((x) => x.name.startsWith("Sorry Sugar")),
+    `Sorry Sugar searchable by ${q}`);
+const ss = ctx.dishByName("Sorry Sugar Hazel Almond Latte coffee premix");
+assert.equal(ss.kcal, 39); assert.equal(ss.fibre, 1.19); assert.equal(ss.fat, 0.14);
+assert.equal(dishNutrition(ss).caffeine, 70, "Sorry Sugar caffeine estimate");
 const d = ctx.getDay(ctx.state.selectedDate);
 assert.equal(ctx.completion(d).total, 9, "9 required items");
 d.meals.lunch.dishes.push({ name: "Idli", servings: 1 });
