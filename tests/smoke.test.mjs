@@ -18,6 +18,11 @@ import { buildSuggestionRequest, sanitizeSupplementSuggestions, suggestionPrompt
 import { readFileSync } from "node:fs";
 import { dishNutrition } from "../src/models/dishes.js";
 import { createPhotoController } from "../src/controllers/photo.js";
+import { ACTIVITY_TYPES, ACTIVITY_DEFS, activitySummaryOptIns,
+         estimateActivityCalories, isGpsJump, sanitizeActivity,
+         sanitizeActivities, syncDayWorkoutFromActivities,
+         activityCountsTowardSteps } from "../src/models/activities.js";
+import { createRunTracker } from "../src/controllers/run.js";
 import { MAX_MEAL_PHOTOS, addMealPhoto, clearDayPhotos, entriesWithoutPhotos,
          isPhotoExpired, migrateMealPhotos, pruneMealPhotos, removeMealPhoto }
   from "../src/models/photos.js";
@@ -49,6 +54,9 @@ assert.match(s, /Air fried veggies/, "summary flags air-fried veggies");
 assert.doesNotMatch(s, /coach/i, "buddy terminology, never coach");
 assert.equal(ctx.state.settings.includeMeasurementsInSummary, false, "measurements opt-in default off");
 assert.equal(ctx.state.settings.includeRunsInSummary, false, "runs opt-in default off");
+assert.deepEqual(ctx.state.settings.includeActivitiesInSummary,
+  { run: false, walk: false, cycling: false },
+  "per-activity buddy opt-ins all default off");
 // --- Supplements: catalogue strengths, editable, custom, nutrition source split
 const suppIds = SUPPLEMENT_CATALOG.map((s) => s.id);
 for (const id of ["vitamin-d3", "vitamin-k2-mk7", "vitamin-c", "collagen", "omega-3",
@@ -104,7 +112,7 @@ assert.ok(lines.some((l) => /Idli/.test(l)), "annotation labels the dish on the 
 assert.ok(lines.some((l) => /kcal/.test(l)) && lines.some((l) => /rough estimate/.test(l)),
   "annotation carries nutrition caption on the picture");
 // --- Lunch photo: veggies auto-ticked, calories counted ONCE
-const pd = ctx.getDay("2026-12-22");
+const pd = ctx.getDay("2027-06-22");
 assert.equal(pd.airFriedVeggies, false, "fresh day veggies unticked");
 const veggiesKcal = ctx.dishByName("Air fried vegetables").kcal;
 const idliKcal = ctx.dishByName("Idli").kcal;
@@ -118,7 +126,7 @@ assert.deepEqual(pd.meals.lunch.dishes.map((x) => x.name), ["Idli"],
 assert.equal(ctx.lunchScore(pd), 1, "main + auto-ticked veggies = full lunch");
 assert.equal(ctx.dayNutrition(pd).perMeal.lunch.kcal, idliKcal + veggiesKcal,
   "veggies calories counted exactly once in lunch total");
-assert.match(ctx.buildSummary("2026-12-22"), /Air fried veggies \(before lunch\) - had/,
+assert.match(ctx.buildSummary("2027-06-22"), /Air fried veggies \(before lunch\) - had/,
   "summary shows veggies had after lunch photo");
 // Manual tick + photo again: still once. Manually logged dish + tick: once.
 ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, pd.meals.lunch,
@@ -409,6 +417,141 @@ assert.equal(ctx.state.settings.autoClearMealPhotosDaily, false,
   "end-of-day photo auto-clear defaults off");
 
 
+
+// --- Activities: Run / Walk / Cycling types, migration, GPS thresholds,
+// MET calories, per-type buddy opt-ins, steps policy, HR attach.
+assert.deepEqual(ACTIVITY_TYPES, ["run", "walk", "cycling"], "three activity types");
+assert.equal(ACTIVITY_DEFS.cycling.metric, "speed", "cycling uses speed");
+assert.equal(ACTIVITY_DEFS.walk.metric, "pace", "walk uses pace");
+// Legacy saved runs (no type) migrate to run; aliases normalise.
+const legacyRun = sanitizeActivity({ id: "old-1", date: "2026-12-20",
+  distanceM: 5000, durationSec: 1800, movingSec: 1750, source: "gps",
+  route: [{ lat: 13.1, lon: 77.6, t: 0 }, { lat: 13.11, lon: 77.61, t: 60 }] });
+assert.equal(legacyRun.type, "run", "legacy run migrates to type=run");
+assert.ok(legacyRun.caloriesKcal > 0, "legacy run gets MET calorie estimate");
+assert.equal(sanitizeActivity({ date: "2026-12-20", type: "walking",
+  distanceM: 3000, durationSec: 2400 }).type, "walk", "walking alias -> walk");
+assert.equal(sanitizeActivity({ date: "2026-12-20", type: "bike",
+  distanceM: 20000, durationSec: 3600 }).type, "cycling", "bike alias -> cycling");
+assert.equal(sanitizeActivities([{ date: "bad", distanceM: 1, durationSec: 1 }]).length, 0,
+  "invalid activity dropped");
+// Per-activity GPS jump thresholds: same jump, different verdicts.
+assert.equal(isGpsJump("walk", 100, 10), true, "10 m/s is a teleport on a walk");
+assert.equal(isGpsJump("run", 100, 10), false, "10 m/s is a fast but real run");
+assert.equal(isGpsJump("run", 130, 10), true, "13 m/s rejected even running");
+assert.equal(isGpsJump("cycling", 200, 10), false, "20 m/s descent kept cycling");
+assert.equal(isGpsJump("cycling", 300, 10), true, "30 m/s rejected cycling");
+assert.ok(ACTIVITY_DEFS.walk.maxJumpSpeedMps < ACTIVITY_DEFS.run.maxJumpSpeedMps
+  && ACTIVITY_DEFS.run.maxJumpSpeedMps < ACTIVITY_DEFS.cycling.maxJumpSpeedMps,
+  "jump thresholds ordered walk < run < cycling");
+// MET calories: labelled estimate, speed bands, weight handling.
+const walkCal = estimateActivityCalories({ type: "walk", distanceM: 5000, movingSec: 3600 });
+assert.equal(walkCal.assumedWeight, true, "no weight -> 70 kg assumption flagged");
+assert.match(walkCal.label, /rough MET-based estimate/, "calories labelled estimate");
+const rideCal = estimateActivityCalories({ type: "cycling", distanceM: 20000,
+  movingSec: 3600, weightKg: 70 });
+assert.ok(rideCal.kcal > walkCal.kcal, "cycling burns more than walking per hour");
+assert.equal(estimateActivityCalories({ type: "run", distanceM: 10000,
+  movingSec: 3600, weightKg: 140 }).kcal,
+  2 * estimateActivityCalories({ type: "run", distanceM: 10000,
+  movingSec: 3600, weightKg: 70 }).kcal, "calories scale with body weight");
+// Opt-ins: legacy flag covers Run only, never Walk/Cycling.
+assert.deepEqual(activitySummaryOptIns({ includeRunsInSummary: true }),
+  { run: true, walk: false, cycling: false }, "legacy opt-in migrates to run only");
+assert.deepEqual(activitySummaryOptIns({}),
+  { run: false, walk: false, cycling: false }, "opt-ins default off");
+assert.deepEqual(activitySummaryOptIns(
+  { includeActivitiesInSummary: { walk: true } }),
+  { run: false, walk: true, cycling: false }, "per-type opt-in respected");
+// Steps policy: activities never write steps.
+for (const type of ACTIVITY_TYPES)
+  assert.equal(activityCountsTowardSteps(type), false, `${type} never adds steps`);
+const moveDay = ctx.sanitizeDay({ steps: 4000, workout: { types: ["walking", "cycling"],
+  walkKm: 3, cyclingKm: 20 } });
+assert.equal(moveDay.stepsSource, "manual", "legacy steps treated as manual (protected)");
+assert.deepEqual(moveDay.workout.types, ["walking", "cycling"], "walk/cycling workout types kept");
+assert.equal(moveDay.workout.cyclingKm, 20, "cycling km kept");
+syncDayWorkoutFromActivities(moveDay, sanitizeActivities([
+  { date: "2026-12-20", type: "cycling", distanceM: 15000, durationSec: 2700 },
+  { date: "2026-12-20", type: "walk", distanceM: 2500, durationSec: 1800 }]));
+assert.equal(moveDay.steps, 4000, "cycling/walk sync leaves steps untouched (no double-count)");
+assert.equal(moveDay.workout.cyclingKm, 15, "cycling km synced from activities");
+assert.equal(moveDay.workout.walkKm, 2.5, "walk km synced from activities");
+// Controller: picker render, metric text, summary lines, health attach.
+ctx.state.runs = sanitizeActivities([
+  { id: "a-run", date: "2026-12-21", type: "run", distanceM: 5000, durationSec: 1500,
+    route: [{ lat: 13.1, lon: 77.6 }, { lat: 13.12, lon: 77.62 }] },
+  { id: "a-walk", date: "2026-12-21", type: "walk", distanceM: 3000, durationSec: 2160 },
+  { id: "a-ride", date: "2026-12-21", type: "cycling", distanceM: 20000, durationSec: 3600,
+    hrAvgBpm: 130, hrSource: "manual" },
+]);
+const trackerCtx = { ...ctx, $: () => null, shortDate: (k) => k,
+  getRuns: () => ctx.state.runs, setRuns: (v) => { ctx.state.runs = v; },
+  getSelectedDate: () => "2026-12-21", getAnalysisTab: () => "run",
+  setAnalysisTab: () => {}, statCards: (x) => JSON.stringify(x),
+  analyseButton: () => "", emptyState: (s) => s,
+  persist: async () => {}, renderAll: () => {}, renderDashboard: () => {} };
+const tracker = createRunTracker(trackerCtx);
+assert.match(tracker.metricText("cycling", 20000, 3600), /20\.0 km\/h/, "cycling speed km/h");
+assert.match(tracker.metricText("walk", 3000, 2160), /12:00 \/km/, "walk pace min/km");
+const actHtml = tracker.renderRunAnalysis();
+for (const label of ["Run", "Walk", "Cycling"])
+  assert.match(actHtml, new RegExp(`data-activity-type="${label.toLowerCase()}"`),
+    `activity picker offers ${label}`);
+assert.match(actHtml, /id="manualRunType"/, "manual entry has activity picker");
+assert.match(actHtml, /rough MET estimate/, "calories labelled in activity UI");
+assert.match(actHtml, /Cycling never counts as steps|never counts as steps/,
+  "steps policy stated in UI");
+assert.doesNotMatch(actHtml, /coach/i, "buddy terminology in activity UI");
+// Buddy lines: all off -> none; walk only -> walk only; route never leaks.
+ctx.state.settings.includeActivitiesInSummary = { run: false, walk: false, cycling: false };
+ctx.state.settings.includeRunsInSummary = false;
+assert.equal(tracker.activitySummaryLines("2026-12-21"), null,
+  "no activity in buddy summary by default");
+ctx.state.settings.includeActivitiesInSummary = { run: false, walk: true, cycling: true };
+const actLines = tracker.activitySummaryLines("2026-12-21");
+assert.match(actLines, /Walk - 3\.00 km/, "walk line when opted in");
+assert.match(actLines, /Cycling - 20\.00 km.*20\.0 km\/h/, "cycling line shows speed");
+assert.doesNotMatch(actLines, /Run -/, "run stays out when its opt-in is off");
+assert.doesNotMatch(actLines, /13\.1|77\.6|lat|lon/, "route never in buddy activity lines");
+assert.doesNotMatch(tracker.activitiesSummaryText(), /13\.1|77\.6/,
+  "route never in analysis activity text");
+// Full buddy summary honours per-type opt-ins incl. the workout line.
+Object.assign(ctx, createSummaryService({ ...ctx,
+  runSummaryLine: tracker.activitySummaryLines }));
+const actDay = ctx.getDay("2026-12-21");
+actDay.workout.types = ["running", "walking", "cycling"];
+actDay.workout.runKm = 5; actDay.workout.walkKm = 3; actDay.workout.cyclingKm = 20;
+const buddySummary = ctx.buildSummary("2026-12-21");
+assert.match(buddySummary, /Walk - 3\.00 km/, "buddy summary includes opted-in walk");
+assert.doesNotMatch(buddySummary, /Running 5 km|Run - 5/, "buddy summary excludes opted-out run");
+ctx.state.settings.includeActivitiesInSummary = { run: false, walk: false, cycling: false };
+assert.doesNotMatch(ctx.buildSummary("2026-12-21"), /Walk -|Cycling -|Walking|Cycling 20/,
+  "all opt-ins off: no activity details to buddy");
+// Health attach: manual HR/steps never overwritten; missing HR attaches.
+assert.equal(tracker.applyHealthActivityHr("a-ride", 140, 160).applied, false,
+  "manual HR never overwritten by Apple Health");
+assert.equal(ctx.state.runs.find((r) => r.id === "a-ride").hrAvgBpm, 130,
+  "manual HR value kept");
+assert.equal(tracker.applyHealthActivityHr("a-run", 150, 172).applied, true,
+  "Apple Health HR attaches to finished run");
+assert.equal(ctx.state.runs.find((r) => r.id === "a-run").hrSource, "health",
+  "attached HR marked health-sourced");
+const stepsDay = ctx.getDay("2026-12-21");
+stepsDay.steps = 6000; stepsDay.stepsSource = "manual";
+assert.equal(tracker.applyHealthSteps("2026-12-21", 9000).applied, false,
+  "manual steps never overwritten by sync");
+assert.equal(stepsDay.steps, 6000, "manual step count kept");
+stepsDay.steps = 0; stepsDay.stepsSource = null;
+assert.equal(tracker.applyHealthSteps("2026-12-21", 9000).applied, true,
+  "health steps apply when no manual entry");
+assert.equal(stepsDay.stepsSource, "health", "synced steps marked health-sourced");
+// Index: Activity tab + per-type opt-in checkboxes in Send and Settings.
+for (const id of ["includeActivityRun", "includeActivityWalk", "includeActivityCycling",
+                  "setIncludeActivityRun", "setIncludeActivityWalk", "setIncludeActivityCycling"])
+  assert.match(indexHtml, new RegExp(`id="${id}"`), `opt-in checkbox ${id} present`);
+assert.match(indexHtml, /data-analysis-tab="run"[^>]*>Activity</, "Analyse tab labelled Activity");
+
 // Single-file Claude build must strip ALL module syntax, including
 // multi-line imports (src/controllers/photo.js) - a leftover import makes
 // the whole artifact invalid JS. Regression test for that break.
@@ -425,6 +568,8 @@ assert.equal(ctx.state.settings.autoClearMealPhotosDaily, false,
       "claude bundle includes photo controller");
     assert.match(bundle, /createBloodWorkController/,
       "claude bundle includes Lab controller");
+    assert.match(bundle, /ACTIVITY_DEFS/, "claude bundle includes activity model");
+    assert.match(bundle, /data-activity-type/, "claude bundle includes activity picker");
   } catch (err) {
     if (err.code !== "ENOENT") throw err; // python3 absent: build untestable
   }
