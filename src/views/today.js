@@ -331,16 +331,19 @@ export function createTodayView(ctx) {
         input.type = "number"; input.min = "0"; input.step = "100"; input.value = d.steps || "";
         input.placeholder = "Type today's steps";
         input.setAttribute("aria-label", "Steps today");
-        input.onchange = () => { d.steps = Math.max(0, +input.value || 0); changed(); };
+        input.onchange = () => { d.steps = Math.max(0, +input.value || 0); d.stepsSource = d.steps > 0 ? "manual" : null; changed(); };
         body.appendChild(input);
         const quick = document.createElement("div"); quick.className = "chips";
         for (const add of [500, 1000, 2000]) {
           const b = document.createElement("button"); b.type = "button"; b.className = "chip";
           b.textContent = `+${add.toLocaleString()}`;
-          b.onclick = () => { d.steps += add; changed(); };
+          b.onclick = () => { d.steps += add; d.stepsSource = "manual"; changed(); };
           quick.appendChild(b);
         }
         body.appendChild(quick);
+        body.appendChild(noteEl(d.stepsSource === "health"
+          ? "Steps from Apple Health sync. Type your own count to override — manual steps are never overwritten by a sync."
+          : "Cycling never counts as steps, and run/walk activities don't add to this total (no double-counting)."));
         if (d.steps > 0 && d.steps < g.stepsGoal)
           body.appendChild(noteEl(`⚠️ ${d.steps.toLocaleString()} steps — ${(g.stepsGoal - d.steps).toLocaleString()} to go`));
         else if (d.steps >= g.stepsGoal) {
@@ -352,7 +355,8 @@ export function createTodayView(ctx) {
     root.appendChild(optionalGroup("Workout & work-hour breaks (optional)", [
       itemCard("Workout", true, d.workout.types.length ? 1 : 0, () => {}, (body) => {
         const chips = document.createElement("div"); chips.className = "chips";
-        for (const [id, label] of [["running", "🏃 Running"], ["functional", "Functional training"],
+        for (const [id, label] of [["running", "🏃 Running"], ["walking", "🚶 Walking"],
+                                   ["cycling", "🚴 Cycling"], ["functional", "Functional training"],
                                    ["strength", "🏋️ Strength training"], ["burpees", "Burpees"]]) {
           const b = document.createElement("button"); b.type = "button";
           b.className = "chip" + (d.workout.types.includes(id) ? " on" : ""); b.textContent = label;
