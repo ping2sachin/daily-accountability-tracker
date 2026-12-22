@@ -111,6 +111,17 @@ const RAW_DISHES = [
 ["Coffee with milk (sugar-free)","1 cup",60,3,6,2.5,0,2,"drink"],["Tea with milk (sugar-free)","1 cup",50,2.5,5,2,0,2,"drink"],
 ["Black coffee (sugar-free)","1 cup",5,0.3,0,0,0,0,"drink"],["Black tea (sugar-free)","1 cup",2,0,0,0,0,0,"drink"],
 ["Filter coffee (sugar-free)","1 tumbler",70,3.5,7,3,0,3,"drink"],["Filter coffee with sugar","1 tumbler",110,3.5,17,3,0,9,"drink"],
+// Sorry Sugar coffee premix (sosorrysugar.com, checked 2026-12-22): brand
+// states 39 kcal per 20 g sachet, zero added sugar, monk fruit, skimmed
+// milk; Hazel Almond fibre 1.19 g / fat 0.14 g, assorted listing fibre
+// 0.94 g / fat 0.12 g (used for other flavours). Protein 2 g, carbs 7.5 g,
+// GL 2 and caffeine 70 mg (CAFFEINE_BY_NAME) are labelled estimates
+// consistent with 39 kcal - brand does not publish them per flavour.
+["Sorry Sugar Hazel Almond Latte coffee premix","1 sachet (20 g) in water",39,2,7.5,0.14,1.19,2,"drink","sorry sugar hazelnut almond latte coffee premix monk fruit zero added sugar"],
+["Sorry Sugar Silk Chocolate Mocha coffee premix","1 sachet (20 g) in water",39,2,7.5,0.12,0.94,2,"drink","sorry sugar silk chocolate mocha coffee premix monk fruit zero added sugar cocoa"],
+["Sorry Sugar Sea Salt Caramel coffee premix","1 sachet (20 g) in water",39,2,7.5,0.12,0.94,2,"drink","sorry sugar sea salt caramel coffee premix monk fruit zero added sugar"],
+["Sorry Sugar French Vanilla Cloud coffee premix","1 sachet (20 g) in water",39,2,7.5,0.12,0.94,2,"drink","sorry sugar french vanilla cloud coffee premix monk fruit zero added sugar"],
+["Sorry Sugar Butter Gooey Toffee coffee premix","1 sachet (20 g) in water",39,2,7.5,0.12,0.94,2,"drink","sorry sugar butter gooey toffee coffee premix monk fruit zero added sugar"],
 ["Masala chai with sugar","1 cup",90,2.5,15,2,0,8,"drink"],["Green tea","1 cup",2,0,0,0,0,0,"drink"],
 ["Milk","1 glass (200 ml)",120,6.5,10,6,0,5,"dairy"],["Lassi (sweet)","1 glass",180,6,28,5,0,14,"dairy"],
 ["Fresh orange juice","1 glass",110,2,26,0.5,0.5,14,"drink"],["Watermelon juice","1 glass",90,1.5,22,0.3,0.8,15,"drink"],
@@ -415,7 +426,12 @@ const CAFFEINE_BY_NAME = {
   "black coffee (sugar-free)": 95, "black tea (sugar-free)": 45,
   "filter coffee (sugar-free)": 90, "filter coffee with sugar": 90,
   "masala chai with sugar": 45, "green tea": 30, "dark chocolate": 12,
-  "cold coffee": 90, "matcha latte": 60, "hot chocolate": 15,
+  "cold coffee": 90,
+  "sorry sugar hazel almond latte coffee premix": 70,
+  "sorry sugar silk chocolate mocha coffee premix": 70,
+  "sorry sugar sea salt caramel coffee premix": 70,
+  "sorry sugar french vanilla cloud coffee premix": 70,
+  "sorry sugar butter gooey toffee coffee premix": 70, "matcha latte": 60, "hot chocolate": 15,
 };
 
 // Nutrition for a dish at N servings. Unknown micros contribute 0 to the
