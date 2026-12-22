@@ -17,6 +17,7 @@ MODULES = [
     "src/interfaces/contracts.js", "src/models/constants.js", "src/models/dishes.js",
     "src/models/supplements.js", "src/models/bloodwork.js",
     "src/models/supplement-suggestions.js", "src/models/photos.js",
+    "src/models/activities.js",
     "src/models/state.js", "src/services/utils.js", "src/models/day.js",
     "src/services/dish-repository.js", "src/services/scoring.js",
     "src/services/nutrition.js", "src/services/storage.js",
