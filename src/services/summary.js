@@ -1,5 +1,6 @@
-// Summary service + export: buddy WhatsApp/email text, CSV/JSON. Consent checkboxes gate measurements/runs; route, photos and blood work NEVER included. Supplements appear only as a tick (names/strengths stay private).
+// Summary service + export: buddy WhatsApp/email text, CSV/JSON. Consent checkboxes gate measurements and each activity type (run/walk/cycling, all default off); route, photos and blood work NEVER included. Supplements appear only as a tick (names/strengths stay private).
 import { MEALS } from "../models/constants.js";
+import { activitySummaryOptIns, speedKmh, fmtSpeedKmh } from "../models/activities.js";
 export function createSummaryService(ctx) {
   const { $, addDays, completion, day, dayNutrition, download, fmtDuration, fmtPace, getDay, goals, measurementSummaryLine, paceSecPerKm, prettyDate, round, runSummaryLine, runsOn, streakAndWeek, waistHipRatio } = ctx;
   const mark = (score) => (score >= 1 ? "✅" : score > 0 ? "⚠️" : "❌");
@@ -16,7 +17,12 @@ export function createSummaryService(ctx) {
     const { pct, done, total, scores } = completion(d);
     const scoreOf = (id) => scores.find((s) => s.id === id)?.score ?? 0;
     const workoutParts = [];
-    if (d.workout.types.includes("running")) workoutParts.push(`Running${d.workout.runKm ? ` ${d.workout.runKm} km` : ""}`);
+    // Run/walk/cycling reach the buddy ONLY via their per-activity opt-in
+    // (default off) — including the workout line, not just activity lines.
+    const actOpt = activitySummaryOptIns(ctx.state.settings);
+    if (actOpt.run && d.workout.types.includes("running")) workoutParts.push(`Running${d.workout.runKm ? ` ${d.workout.runKm} km` : ""}`);
+    if (actOpt.walk && d.workout.types.includes("walking")) workoutParts.push(`Walking${d.workout.walkKm ? ` ${d.workout.walkKm} km` : ""}`);
+    if (actOpt.cycling && d.workout.types.includes("cycling")) workoutParts.push(`Cycling${d.workout.cyclingKm ? ` ${d.workout.cyclingKm} km` : ""}`);
     if (d.workout.types.includes("functional")) workoutParts.push("Functional training");
     if (d.workout.types.includes("strength")) workoutParts.push("Strength training");
     if (d.workout.types.includes("burpees")) workoutParts.push(`Burpees: ${d.workout.burpees}`);
@@ -54,8 +60,9 @@ export function createSummaryService(ctx) {
       const mLine = measurementSummaryLine(key);
       if (mLine) lines.push(mLine);
     }
-    // Runs go to the buddy ONLY with explicit checkbox consent; never route.
-    if (ctx.state.settings.includeRunsInSummary === true && opts.runs !== false) {
+    // Activities go to the buddy ONLY per-type opt-in (all default off);
+    // runSummaryLine itself filters by type. Route is never included.
+    if (opts.runs !== false && opts.activities !== false) {
       const rLine = runSummaryLine(key);
       if (rLine) lines.push(rLine);
     }
@@ -69,7 +76,7 @@ export function createSummaryService(ctx) {
     const parts = [];
     for (let i = 6; i >= 0; i--) {
       const key = addDays(ctx.state.selectedDate, -i);
-      if (ctx.state.entries.has(key)) parts.push(buildSummary(key, { measurements: false, runs: false })); // once, in today's summary
+      if (ctx.state.entries.has(key)) parts.push(buildSummary(key, { measurements: false, runs: false, activities: false })); // once, in today's summary
     }
     const { streak, weekScore } = streakAndWeek();
     return `${parts.join("\n\n")}\n\nStreak: ${streak} days · Week score: ${weekScore}%`;
@@ -80,7 +87,7 @@ export function createSummaryService(ctx) {
       "Air fried veggies (before lunch)", "Sautéed vegetables", "Rotis (lunch)", "Rotis (dinner)", "Steps", "Workout", "Running (km)", "Burpees",
       "Calf raise rounds", "Eye blinking rounds", "Supplements", "Soaked nuts", "Neuro mints",
       "Night detox", "Meditation", "Yoga Nidra", "Weight (kg)", "Waist (cm)", "Hips (cm)", "Chest (cm)",
-      "Arms (cm)", "Thighs (cm)", "Neck (cm)", "Upper arm (cm)", "Thigh (cm)", "Waist-hip ratio", "Run distance (km)", "Run time", "Run avg pace (/km)", "Run avg HR (bpm)", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
+      "Arms (cm)", "Thighs (cm)", "Neck (cm)", "Upper arm (cm)", "Thigh (cm)", "Waist-hip ratio", "Run distance (km)", "Run time", "Run avg pace (/km)", "Run avg HR (bpm)", "Run est. kcal (MET)", "Walk distance (km)", "Walk time", "Walk avg pace (/km)", "Walk avg HR (bpm)", "Walk est. kcal (MET)", "Cycling distance (km)", "Cycling time", "Cycling avg speed (km/h)", "Cycling avg HR (bpm)", "Cycling est. kcal (MET)", "Mood", "Calories", "Protein g", "Carbs g", "Fat g", "Fibre g",
       "Iron mg", "Calcium mg", "Vitamin C mg", "Vitamin B12 mcg", "Vitamin B6 mg", "Caffeine mg", "Est. glycemic load",
       "Supplements taken", "Vitamin D IU", "Vitamin K2 mcg", "Magnesium mg", "Zinc mg", "Potassium mg", "Sodium mg", "Folate mcg", "Vitamin A mcg", "Vitamin E mg", "EPA mg", "DHA mg", "Collagen g"];
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -102,13 +109,19 @@ export function createSummaryService(ctx) {
         ...(() => { const m = ctx.state.measurements.find((x) => x.date === key);
           return [m?.neckCm ?? "", m?.upperArmCm ?? d.body.armsCm ?? "", m?.thighCm ?? d.body.thighsCm ?? "",
                   waistHipRatio(m) ?? (d.body.waistCm && d.body.hipsCm ? round(d.body.waistCm / d.body.hipsCm, 2) : "")]; })(),
-        ...(() => { const dr = runsOn(key);
+        // Per-activity CSV columns (own export only; route never exported).
+        ...["run", "walk", "cycling"].flatMap((type) => {
+          const dr = runsOn(key, type);
           const dist = dr.reduce((s, r) => s + r.distanceM, 0);
           const mov = dr.reduce((s, r) => s + r.movingSec, 0);
           const hrs = dr.filter((r) => r.hrAvgBpm);
+          const kcal = dr.reduce((s, r) => s + (r.caloriesKcal || 0), 0);
           return [dr.length ? round(dist / 1000, 2) : "", dr.length ? fmtDuration(mov) : "",
-                  dr.length ? fmtPace(paceSecPerKm(dist, mov)) : "",
-                  hrs.length ? Math.round(hrs.reduce((s, r) => s + r.hrAvgBpm, 0) / hrs.length) : ""]; })(),
+                  dr.length ? (type === "cycling" ? fmtSpeedKmh(speedKmh(dist, mov))
+                    : fmtPace(paceSecPerKm(dist, mov))) : "",
+                  hrs.length ? Math.round(hrs.reduce((s, r) => s + r.hrAvgBpm, 0) / hrs.length) : "",
+                  dr.length && kcal ? kcal : ""];
+        }),
         d.mood ?? "",
         Math.round(total.kcal), round(total.protein, 1), round(total.carbs, 1), round(total.fat, 1),
         round(total.fibre, 1), round(total.iron, 1), Math.round(total.calcium), Math.round(total.vitC),
