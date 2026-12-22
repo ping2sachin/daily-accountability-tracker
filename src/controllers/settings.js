@@ -4,6 +4,7 @@ import { allSupplements, sanitizeCustomSupplements } from "../models/supplements
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 import { sanitizeSupplementSuggestions } from "../models/supplement-suggestions.js";
 import { clearDayPhotos, entriesWithoutPhotos } from "../models/photos.js";
+import { ACTIVITY_TYPES, activitySummaryOptIns } from "../models/activities.js";
 export function createSettingsController(ctx) {
   const { $, LEGACY_KEY, STORAGE_KEY, addDays, emptyDay, analyseName, bindAnalyseButtons, buildSummary, changed, csvExport, day, download, esc, goals, measurementsFromEntries, persist, prettyDate, renderAll, renderDashboard, renderLab, sanitizeDay, sanitizeMeasurements, sanitizeRuns, sanitizeSettings, saveSettings, storage, todayKey, weeklySummary } = ctx;
   function syncMeasurementCheckbox() {
@@ -12,19 +13,30 @@ export function createSettingsController(ctx) {
       const el = $(id); if (el) el.checked = on;
     }
   }
+  // Per-activity buddy-summary opt-ins (run/walk/cycling, all default off).
+  const activityCheckboxIds = (type) => [
+    `includeActivity${type[0].toUpperCase()}${type.slice(1)}`,
+    `setIncludeActivity${type[0].toUpperCase()}${type.slice(1)}`];
   function syncRunCheckbox() {
-    const on = ctx.state.settings.includeRunsInSummary === true;
-    for (const id of ["includeRuns", "setIncludeRuns"]) {
-      const el = $(id); if (el) el.checked = on;
-    }
+    const optIns = activitySummaryOptIns(ctx.state.settings);
+    for (const type of ACTIVITY_TYPES)
+      for (const id of activityCheckboxIds(type)) {
+        const el = $(id); if (el) el.checked = optIns[type] === true;
+      }
   }
-  async function setIncludeRuns(on) {
-    ctx.state.settings.includeRunsInSummary = on === true;
+  const syncActivityCheckboxes = syncRunCheckbox;
+  async function setIncludeActivity(type, on) {
+    if (!ACTIVITY_TYPES.includes(type)) return;
+    ctx.state.settings.includeActivitiesInSummary = {
+      ...activitySummaryOptIns(ctx.state.settings), [type]: on === true };
+    ctx.state.settings.includeRunsInSummary =
+      ctx.state.settings.includeActivitiesInSummary.run;
     syncRunCheckbox();
     const preview = $("summaryPreview");
     if (preview) preview.textContent = buildSummary();
     try { await persist(); } catch { /* preference applies this session */ }
   }
+  const setIncludeRuns = (on) => setIncludeActivity("run", on);
   async function setIncludeMeasurements(on) {
     ctx.state.settings.includeMeasurementsInSummary = on === true;
     syncMeasurementCheckbox();
@@ -46,8 +58,6 @@ export function createSettingsController(ctx) {
     const setAutoClear = $("setAutoClearMealPhotos");
     if (setAutoClear) setAutoClear.checked =
       ctx.state.settings.autoClearMealPhotosDaily === true;
-    const setRuns = $("setIncludeRuns");
-    if (setRuns) setRuns.checked = ctx.state.settings.includeRunsInSummary === true;
     syncRunCheckbox();
     renderSupplementSettings();
     const list = $("customDishList");
@@ -133,7 +143,9 @@ export function createSettingsController(ctx) {
       buddyEmail: $("setBuddyEmail").value.trim(),
       milestoneNotifications: $("setMilestoneNotifications").checked,
       includeMeasurementsInSummary: $("setIncludeMeasurements").checked,
-      includeRunsInSummary: $("setIncludeRuns")?.checked === true,
+      includeActivitiesInSummary: Object.fromEntries(ACTIVITY_TYPES.map((type) =>
+        [type, $(activityCheckboxIds(type)[1])?.checked === true])),
+      includeRunsInSummary: $("setIncludeActivityRun")?.checked === true,
       autoClearMealPhotosDaily: $("setAutoClearMealPhotos")?.checked === true,
       goals: {
         stepsGoal: Math.max(0, +$("setStepsGoal").value || 5000),
@@ -199,8 +211,11 @@ export function createSettingsController(ctx) {
     $("copySummaryBtn").onclick = async () => { await navigator.clipboard.writeText(buildSummary()); alert("Summary copied."); };
     $("includeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
     $("setIncludeMeasurements").onchange = (e) => setIncludeMeasurements(e.target.checked);
-    const incRuns = $("includeRuns"); if (incRuns) incRuns.onchange = (e) => setIncludeRuns(e.target.checked);
-    const setIncRuns = $("setIncludeRuns"); if (setIncRuns) setIncRuns.onchange = (e) => setIncludeRuns(e.target.checked);
+    for (const type of ACTIVITY_TYPES)
+      for (const id of activityCheckboxIds(type)) {
+        const el = $(id);
+        if (el) el.onchange = (e) => setIncludeActivity(type, e.target.checked);
+      }
     const sendAnalyse = $("analyseBtn");
     if (sendAnalyse) {
       sendAnalyse.textContent = `✨ Analyse day with ${analyseName()}`;
@@ -224,7 +239,7 @@ export function createSettingsController(ctx) {
     $("csvBtn").onclick = csvExport;
     $("backupBtn").onclick = () => download("daily-accountability-backup.json",
       // Photos never leave the user's own storage in an export.
-      JSON.stringify({ version: 5, settings: ctx.state.settings, entries: entriesWithoutPhotos(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }, null, 2), "application/json");
+      JSON.stringify({ version: 6, settings: ctx.state.settings, entries: entriesWithoutPhotos(ctx.state.entries), measurements: ctx.state.measurements, runs: ctx.state.runs, bloodWork: ctx.state.bloodWork }, null, 2), "application/json");
     $("importInput").onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       try {
@@ -267,5 +282,5 @@ export function createSettingsController(ctx) {
       } catch (e) { alert(`Erase failed: ${e.message}`); }
     };
   }
-  return { syncMeasurementCheckbox, syncRunCheckbox, setIncludeRuns, setIncludeMeasurements, fillSettingsForm, readSettingsForm, bindStaticEvents, renderSupplementSettings };
+  return { syncMeasurementCheckbox, syncRunCheckbox, syncActivityCheckboxes, setIncludeRuns, setIncludeActivity, setIncludeMeasurements, fillSettingsForm, readSettingsForm, bindStaticEvents, renderSupplementSettings };
 }
