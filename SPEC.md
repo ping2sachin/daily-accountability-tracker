@@ -286,11 +286,15 @@ tap is the consent — and neither ever sends a photo anywhere.
 
 ## Dish database
 
-700+ built-in dishes (726 in the reference implementation): North/South
+700+ built-in dishes (731 in the reference implementation): North/South
 Indian, Karnataka, Maharashtrian, Gujarati, Punjabi, Bengali, Kerala,
 Andhra/Telangana, chaat/street food, namkeen, sweets, fruits, nuts/seeds,
 dairy, eggs, chicken/meat/fish/seafood, continental, Chinese/Asian,
-salads/soups, beverages, millets/health foods, protein foods.
+salads/soups, beverages, millets/health foods, protein foods. Includes the
+5 Sorry Sugar coffee premix flavours (1 x 20 g sachet in water, brand-stated
+39 kcal, zero added sugar/monk fruit/skimmed milk, sosorrysugar.com checked
+2026-12-22; protein/carbs/GL/caffeine are labelled estimates where the brand
+does not publish per-flavour values).
 
 Each dish: name, typical serving, kcal, protein g, carbs g, fat g, fibre g,
 glycemic load, category (veg, dal, grain, dairy, egg, meat, fruit, nut,
@@ -768,7 +772,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    constants.js          utils.js                   today.js
    state.js  (AppState)  dish-repository.js         dashboard.js
    day.js                scoring.js                 analyse.js
-   dishes.js (726)       nutrition.js (food vs supplement split)
+   dishes.js (731)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
    bloodwork.js          summary.js  (SummaryChannel)
    photos.js  (meal photos: list, migration, retention)
