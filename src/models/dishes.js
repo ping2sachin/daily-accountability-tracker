@@ -6,6 +6,12 @@ const RAW_DISHES = [
 ["Idli","2 pcs",120,4,24,0.5,1.5,16,"grain"],["Rava idli","2 pcs",160,4,28,3,1.5,18,"grain"],
 ["Medu vada","2 pcs",190,5,20,10,2,12,"dal"],["Dosa (plain)","1 dosa",170,4,30,4,1.5,22,"grain"],
 ["Masala dosa","1 dosa",290,6,42,11,3,28,"grain"],["Ragi dosa","1 dosa",180,4,28,5,4,15,"grain"],
+// Godi dosa (Karnataka wheat/atta dosa, checked 2026-12-23): instant batter
+// of whole wheat flour with a little rice flour, onion, green chilli, curry
+// leaves, cumin, cooked with oil. Published recipes vary widely by size
+// (about 52-92 kcal for small dosas); values below are a labelled estimate
+// for 1 medium home dosa with about 1 tsp oil, not brand/medical data.
+["Godi dosa (wheat dosa)","1 dosa",150,4,24,4,3,15,"grain","godi dosa godhi dose wheat dosa atta dosa godhuma dosa"],
 ["Set dosa","2 pcs",220,5,36,6,2,24,"grain"],["Rava dosa","1 dosa",210,4,30,8,1.5,20,"grain"],
 ["Pesarattu","1 dosa",190,8,24,6,4,12,"dal"],["Adai","1 adai",220,9,26,8,5,13,"dal"],
 ["Neer dosa","2 pcs",150,2,30,2,1,20,"grain"],["Onion uttapam","1 pc",230,5,34,8,3,22,"grain"],
