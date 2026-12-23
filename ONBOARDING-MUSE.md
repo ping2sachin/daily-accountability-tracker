@@ -327,7 +327,7 @@ index.html ──> app.js ──> src/main.js  (composition root: wires ctx, ini
    constants.js          utils.js                   today.js
    state.js  (AppState)  dish-repository.js         dashboard.js
    day.js                scoring.js                 analyse.js
-   dishes.js (731)       nutrition.js (food vs supplement split)
+   dishes.js (732)       nutrition.js (food vs supplement split)
    supplements.js        storage.js  (StorageAdapter)
    bloodwork.js  photos.js (meal-photo list/migration/retention)          summary.js  (SummaryChannel)
                          health.js   (HealthProvider hooks)
