@@ -27,7 +27,7 @@ import { MAX_MEAL_PHOTOS, addMealPhoto, clearDayPhotos, entriesWithoutPhotos,
          isPhotoExpired, migrateMealPhotos, pruneMealPhotos, removeMealPhoto }
   from "../src/models/photos.js";
 
-assert.equal(DISHES.length, 731, "731 dishes preserved");
+assert.equal(DISHES.length, 732, "732 dishes preserved");
 const ctx = {};
 Object.assign(ctx, createUtils(ctx));
 ctx.state = createState(ctx.todayKey());
@@ -49,6 +49,9 @@ for (const q of ["hazel almond latte","silk chocolate mocha","sea salt caramel",
 const ss = ctx.dishByName("Sorry Sugar Hazel Almond Latte coffee premix");
 assert.equal(ss.kcal, 39); assert.equal(ss.fibre, 1.19); assert.equal(ss.fat, 0.14);
 assert.equal(dishNutrition(ss).caffeine, 70, "Sorry Sugar caffeine estimate");
+for (const q of ["godi dosa","wheat dosa","atta dosa"])
+  assert.ok(ctx.searchDishes(q).some((x) => x.name.startsWith("Godi dosa")),
+    `Godi dosa searchable by ${q}`);
 const d = ctx.getDay(ctx.state.selectedDate);
 assert.equal(ctx.completion(d).total, 9, "9 required items");
 d.meals.lunch.dishes.push({ name: "Idli", servings: 1 });
@@ -169,7 +172,7 @@ const lunchLines = ctx.annotationLines(pd.meals.lunch, "lunch", "Lunch");
 assert.equal(lunchLines.filter((l) => /Air fried vegetables/.test(l)).length, 1,
   "annotation shows veggies exactly once");
 // Other meal photos tick nothing beyond that meal.
-const bd = ctx.getDay("2026-12-23");
+const bd = ctx.getDay("2027-06-23"); // not today: earlier checks tick today
 ctx.applyPhotoDishes({ id: "breakfast", label: "Breakfast" }, bd.meals.breakfast,
   [{ name: "Idli", servings: 1 }], bd);
 assert.equal(bd.airFriedVeggies, false, "breakfast photo does not tick veggies");
