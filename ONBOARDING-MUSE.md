@@ -154,9 +154,11 @@ passwords in chat.
    Muse except summaries/exports the user explicitly sends or downloads.
    No external backend, no third-party database, no login, no API keys.
 4. **Apple Health (Muse-native extra):** if the user connects Apple Health,
-   auto-fill today's steps and sync weight from Apple HealthKit, showing
-   source ("Apple Health" vs "manual") and date, with a sync/refresh action
-   and a sensible daily sync. Weight can always be entered manually instead
+   sync today's steps and weight from Apple HealthKit ONLY when the user
+   explicitly taps that card's Sync button - MANUAL ONLY, never automatic:
+   no sync on app open, on return to foreground, on an interval/timer, in
+   the background, or on any schedule/daily sync (battery). Show source
+   ("Apple Health" vs "manual"), date and last-synced time. Weight can always be entered manually instead
    (Body tab or Today card), and a manual weight must never be silently
    overwritten by a later HealthKit sync — skip that date and say so.
    (Reference app: `window.__trackerApplyHealthWeight(date, kg)` implements
@@ -168,8 +170,8 @@ passwords in chat.
    `window.__trackerSyncActivityHr(activityOrId, hrAvg, hrMax)` (legacy
    name `__trackerSyncRunHr`), or answer
    `window.__trackerFetchActivityHr(activityWithoutRoute)` ->
-   `{hrAvgBpm, hrMaxBpm}` when the app finishes an activity or the user
-   taps Attach. Never overwrite a manual HR, a GPS distance or a manual
+   `{hrAvgBpm, hrMaxBpm}` only when the user taps Attach (never when
+   the app finishes an activity). Never overwrite a manual HR, a GPS distance or a manual
    entry; manual steps are likewise never overwritten, cycling never
    counts as steps, and activities never add to the step total. If no
    workout has synced, say so; live HR during an activity is not

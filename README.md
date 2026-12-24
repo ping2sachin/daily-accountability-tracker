@@ -99,7 +99,7 @@ person's copy is independent, which is exactly what keeps the data private.
   previous change chips, waist-hip ratio, trend chart per site and history.
   Muse can remind you on Sunday mornings; Claude/browser show an in-app
   Sunday prompt card. Weight can be typed in manually (Body tab or Today)
-  or, in Muse, synced from Apple Health — the source is labelled and a
+  or, in Muse, synced from Apple Health only when you tap Sync (never automatically) — the source is labelled and a
   manual weight is never overwritten by a sync.
 - **Live GPS activity tracking (Analyse → Activity):** pick Run, Walk or
   Cycling and start from the app — live distance, current/average pace
@@ -112,8 +112,8 @@ person's copy is independent, which is exactly what keeps the data private.
   before this feature migrate to type `run`. Cycling never counts as
   steps, and run/walk activities never add to your step total (no
   double-counting); manual steps/HR are never overwritten by a sync.
-  Honest limits: heart rate is not live in a web app (Muse attaches it
-  afterwards from Apple Health; Claude/browser use manual HR entry), and
+  Honest limits: heart rate is not live in a web app (in Muse you tap Attach to pull it
+  afterwards from Apple Health - never automatic; Claude/browser use manual HR entry), and
   locking the phone may pause GPS, so keep the screen on. Your route
   stays in your own sandbox/browser and is never sent to your buddy.
 - **Supplements checklist:** tick what you took each day — vitamin D3
@@ -283,11 +283,15 @@ Rules:
   enter summaries; the buddy photo share is the annotated image only,
   with no extra text.
 
-## Contextual Apple Health sync (2026-12-21)
-Sync is per-metric and on-demand only - never bulk. Steps card syncs
+## Manual-only Apple Health sync (2026-12-24)
+Sync is per-metric and MANUAL only - never bulk and never automatic.
+No sync on app open, on return to foreground, on an interval/timer,
+in the background, on a schedule, or when an activity finishes.
+The only trigger is an explicit user tap on that card's Sync / Attach
+button (battery: the tracker must not take juice in the background). Steps card syncs
 `step_count` for today (yesterday max); Weight card syncs latest
-`body_mass` with <=30-day lookback; workout/HR syncs only when attaching
-to a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
+`body_mass` with <=30-day lookback; workout/HR syncs only when the user taps Attach
+on a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
 huge device backfills. Per-metric last-sync cache: skip if <15 min old
 unless forced. Completion updates only that card in place - no full app
 refresh/reload; tab, scroll and form state are preserved. Per-card

@@ -144,14 +144,14 @@ ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, pd.meals.lunch,
   [{ name: "Air fried vegetables", servings: 1 }], pd);
 assert.equal(ctx.dayNutrition(pd).perMeal.lunch.kcal, idliKcal + veggiesKcal,
   "re-photo/manual tick does not double-count veggies");
-const md = ctx.getDay("2026-12-24");
+const md = ctx.getDay("2027-06-23");
 md.airFriedVeggies = true;
 md.meals.lunch.dishes.push({ name: "Air fried vegetables", servings: 1 },
                            { name: "Idli", servings: 1 });
 assert.equal(ctx.dayNutrition(md).perMeal.lunch.kcal, idliKcal + veggiesKcal,
   "manual dish + manual tick counted once");
 // Idempotent both orders: manual tick -> photo, and photo -> manual tick.
-const od = ctx.getDay("2026-12-25");
+const od = ctx.getDay("2027-06-24");
 od.airFriedVeggies = true; // manual tick first
 ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, od.meals.lunch,
   [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], od);
@@ -160,7 +160,7 @@ assert.deepEqual(od.meals.lunch.dishes.map((x) => x.name), ["Idli"],
   "manual tick then photo: no duplicate veggies meal entry");
 assert.equal(ctx.dayNutrition(od).perMeal.lunch.kcal, idliKcal + veggiesKcal,
   "manual tick then photo: counted once");
-const od2 = ctx.getDay("2026-12-26");
+const od2 = ctx.getDay("2027-06-25");
 ctx.applyPhotoDishes({ id: "lunch", label: "Lunch" }, od2.meals.lunch,
   [{ name: "Idli", servings: 1 }, { name: "Air fried vegetables", servings: 1 }], od2);
 od2.airFriedVeggies = true; // manual tick after photo auto-tick
@@ -172,7 +172,7 @@ const lunchLines = ctx.annotationLines(pd.meals.lunch, "lunch", "Lunch");
 assert.equal(lunchLines.filter((l) => /Air fried vegetables/.test(l)).length, 1,
   "annotation shows veggies exactly once");
 // Other meal photos tick nothing beyond that meal.
-const bd = ctx.getDay("2027-06-23"); // not today: earlier checks tick today
+const bd = ctx.getDay("2027-06-26"); // not today: earlier checks tick today
 ctx.applyPhotoDishes({ id: "breakfast", label: "Breakfast" }, bd.meals.breakfast,
   [{ name: "Idli", servings: 1 }], bd);
 assert.equal(bd.airFriedVeggies, false, "breakfast photo does not tick veggies");
@@ -557,6 +557,32 @@ stepsDay.steps = 0; stepsDay.stepsSource = null;
 assert.equal(tracker.applyHealthSteps("2026-12-21", 9000).applied, true,
   "health steps apply when no manual entry");
 assert.equal(stepsDay.stepsSource, "health", "synced steps marked health-sourced");
+// Manual-only Apple Health (2026-12-24): no auto sync anywhere.
+{
+  const healthSrc = readFileSync(new URL("../src/services/health.js", import.meta.url), "utf8");
+  const runSrc = readFileSync(new URL("../src/controllers/run.js", import.meta.url), "utf8");
+  const mainSrc = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+  assert.match(healthSrc, /HEALTH_SYNC_MANUAL_ONLY = true/,
+    "manual-only Apple Health flag present");
+  assert.doesNotMatch(runSrc, /attached = await attachHealthHr/,
+    "finishing an activity does not auto-attach Apple Health HR");
+  assert.doesNotMatch(mainSrc, /visibilitychange[\s\S]{0,200}(syncSteps|syncWeight|SyncSteps|SyncWeight)/,
+    "foreground return does not trigger Apple Health sync");
+  assert.doesNotMatch(healthSrc + runSrc,
+    /setInterval\([^)]*(syncSteps|syncWeight|attachHealthHr)/,
+    "no interval/timer Apple Health sync");
+}
+// Snacks visible between meals (2026-12-24): chronological, optional,
+// never hidden in a collapsed group.
+{
+  const todaySrc = readFileSync(new URL("../src/views/today.js", import.meta.url), "utf8");
+  assert.doesNotMatch(todaySrc, /Snacks \(optional\)/,
+    "no collapsed snacks group");
+  const order = ["breakfast", "middaySnack", "lunch", "eveningSnack", "dinner"]
+    .map((id) => todaySrc.indexOf(`meal("${id}")`));
+  assert.ok(order.every((pos, i) => pos >= 0 && (i === 0 || pos > order[i - 1])),
+    "meals render breakfast, midday snack, lunch, evening snack, dinner");
+}
 // Index: Activity tab + per-type opt-in checkboxes in Send and Settings.
 for (const id of ["includeActivityRun", "includeActivityWalk", "includeActivityCycling",
                   "setIncludeActivityRun", "setIncludeActivityWalk", "setIncludeActivityCycling"])

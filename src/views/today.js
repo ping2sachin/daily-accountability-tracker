@@ -308,9 +308,11 @@ export function createTodayView(ctx) {
     root.appendChild(itemCard("Jeera water", false, d.jeeraWater ? 1 : 0, toggle("jeeraWater"),
       () => {}, "detox water after freshening up"));
     root.appendChild(meal("breakfast"));
+    root.appendChild(meal("middaySnack"));
 
-    // ---- Meals: lunch & dinner, snacks tucked as optional
-    root.appendChild(sectionTitle("🍽️ Meals", "lunch & dinner"));
+    // ---- Meals: lunch, evening snack & dinner in chronological order.
+    // Snacks stay visible (labelled optional), never in a collapsed row.
+    root.appendChild(sectionTitle("🍽️ Meals", "lunch, snack & dinner"));
     root.appendChild(itemCard("Air fried veggies (before lunch)", false,
       d.airFriedVeggies ? 1 : 0, toggle("airFriedVeggies"),
       (body) => {
@@ -318,8 +320,7 @@ export function createTodayView(ctx) {
           body.appendChild(noteEl("Mandatory before lunch — half of the lunch goal"));
       }, "mandatory before lunch"));
     root.appendChild(meal("lunch"));
-    root.appendChild(optionalGroup("Snacks (optional) — midday & evening",
-      [meal("middaySnack"), meal("eveningSnack")]));
+    root.appendChild(meal("eveningSnack"));
     root.appendChild(meal("dinner"));
 
     // ---- Movement: steps first, then optional workout & breaks

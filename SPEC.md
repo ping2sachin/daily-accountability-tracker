@@ -49,7 +49,8 @@ without changing the user-visible rules.
 ## Daily checklist
 
 Grouped in the order the day happens: **Morning** (hot water, jeera water,
-breakfast) → **Meals** (air-fried veggies, lunch, optional snacks, dinner) →
+breakfast, midday snack - optional, visible) → **Meals** (air-fried veggies,
+lunch, evening snack - optional, visible, dinner) →
 **Movement** (steps, optional workout/breaks) → **Health extras** (optional,
 collapsed) → **Night** (night detox, meditation, yoga nidra, soaked nuts).
 Today-first home: progress ring + percentage, "x of 9 goals done", streak and
@@ -70,7 +71,7 @@ counts everywhere (progress, streak, week score, summaries). Marks:
 | Breakfast | 1 if any chip or dish logged, else 0 |
 | Lunch | **0.5 for air-fried veggies (mandatory before lunch) + 0.5 for a lunch main.** Either alone = 0.5 ⚠️; neither = 0; both = 1. A "main" is a lunch chip other than Protein shake / Sautéed vegetables, a logged dish other than Air fried vegetables / Sautéed vegetables, or rotis > 0. Sides alone never complete lunch. |
 | Dinner | 1 if any chip or dish logged, else 0 |
-| Steps | steps ÷ goal (default 5,000), capped at 1. Manual entry plus +500/+1,000/+2,000 quick-add; Apple Health auto-fill in Muse. |
+| Steps | steps ÷ goal (default 5,000), capped at 1. Manual entry plus +500/+1,000/+2,000 quick-add; Apple Health tap-to-sync in Muse (manual only, never automatic). |
 | Night detox | 1 if ticked |
 | Meditation | 1 if ticked |
 | Yoga Nidra | 1 if ticked |
@@ -108,7 +109,10 @@ Skipped optional items read "(optional)" in summaries, not ❌.
 
 Five meals with default times: Breakfast 08:00, Midday snack 11:00 (optional),
 Lunch 13:30, Evening snack 17:00 (optional), Dinner 20:00. Times are editable
-and drive the glycemic-load curve.
+and drive the glycemic-load curve. Both snack cards are always visible in
+chronological order between meals (midday between breakfast and lunch,
+evening between lunch and dinner), labelled optional - never hidden in a
+collapsed group.
 
 Each meal has: dish search (prominent, first), logged dishes with 0.5-serving
 +/− steppers, quick-add chips, recent-foods shortcuts (up to 6, same-meal
@@ -592,7 +596,7 @@ No account, no subscription, no map-tile service or API key. Model code:
   contextually: the host pushes `window.__trackerSyncActivityHr(idOrActivity,
   hrAvg, hrMax)` (legacy `__trackerSyncRunHr`) or answers
   `window.__trackerFetchActivityHr(activityWithoutRoute)` ->
-  `{hrAvgBpm, hrMaxBpm}` on finish / Attach tap. A manually entered HR is
+  `{hrAvgBpm, hrMaxBpm}` on the Attach tap only (never on finish). A manually entered HR is
   never overwritten. Claude/browser copies have no host hook and use
   manual HR entry (manual form or activity detail). Background GPS is
   fragile: locking the screen or switching apps may pause location
@@ -742,7 +746,7 @@ JSON blob (`{ version: 6, settings, entries, measurements, runs, bloodWork }`) u
 
 1. **Claude:** `window.storage` with `shared=false` (private per user).
 2. **Muse:** the space's sandbox database (fullstack) — same blob shape or
-   equivalent tables, plus Apple Health steps/weight auto-fill with source/
+   equivalent tables, plus Apple Health steps/weight tap-to-sync (manual only) with source/
    date shown, manual entry always available, manual edits never silently
    overwritten. Meal photos (up to 6 per meal, `meal.photos[]`) also live
    only in this sandbox (attached to meal/day, user-removable per photo,
@@ -809,11 +813,15 @@ Rules:
   enter summaries; the buddy photo share payload is the annotated image
   only, with no text.
 
-## Contextual Apple Health sync (2026-12-21)
-Sync is per-metric and on-demand only - never bulk. Steps card syncs
+## Manual-only Apple Health sync (2026-12-24)
+Sync is per-metric and MANUAL only - never bulk and never automatic.
+No sync on app open, on return to foreground, on an interval/timer,
+in the background, on a schedule, or when an activity finishes.
+The only trigger is an explicit user tap on that card's Sync / Attach
+button (battery: the tracker must not take juice in the background). Steps card syncs
 `step_count` for today (yesterday max); Weight card syncs latest
-`body_mass` with <=30-day lookback; workout/HR syncs only when attaching
-to a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
+`body_mass` with <=30-day lookback; workout/HR syncs only when the user taps Attach
+on a finished run/walk/cycling activity. Long lookbacks (180d) caused incomplete coverage and
 huge device backfills. Per-metric last-sync cache: skip if <15 min old
 unless forced. Completion updates only that card in place - no full app
 refresh/reload; tab, scroll and form state are preserved. Per-card

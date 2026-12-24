@@ -39,5 +39,8 @@ Pointer file for any coding agent opening this repository.
   enter buddy summaries or CSV; markers go to the user's own Muse only
   on an explicit Suggest supplements tap (dated cache, informational
   only, no diagnosis/prescription/auto-buy).
+- Apple Health sync is MANUAL ONLY: explicit Sync/Attach tap only.
+  Never sync on app open, foreground return, interval/timer, background,
+  schedule, or activity finish (battery). Do not re-add auto-refresh.
 - Tests: `node tests/smoke.test.mjs`. Single-file Claude build:
   `python3 tools/build-claude-artifact.py` (output in `dist/`, gitignored).

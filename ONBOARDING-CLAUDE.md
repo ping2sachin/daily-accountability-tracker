@@ -47,7 +47,7 @@ chat instead — the result must be the same.
    add-your-own-dish, Analyse Day/Week/Month/Body/Activity tabs plus the dedicated Lab reports tab (Body = weekly
    weight/tape measurements with body diagram, cm/inches toggle, trends;
    weight is manual entry in Claude/browser copies — no Apple HealthKit
-   access — labelled "manual"; Muse copies may sync it from HealthKit),
+   access — labelled "manual"; Muse copies may sync it from HealthKit only on an explicit Sync tap, never automatically),
    day insights and
    per-meal table, week charts/averages/patterns, month heatmap calendar
    and most-logged foods) with glycemic-load curve,
