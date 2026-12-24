@@ -340,10 +340,9 @@ export function createRunTracker(ctx) {
       ctx.setRuns(sanitizeRuns([...ctx.getRuns(), run])); runViewId = run.id;
       syncWorkoutRunKm(run.date);
       await persist();
-      // Contextual HR attach for just this activity (Muse/Apple Health);
-      // no host hook (Claude/browser) simply leaves manual HR entry.
-      const attached = await attachHealthHr(run);
-      if (attached.applied) await persist();
+      // Apple Health sync is MANUAL ONLY (2026-12-24): finishing an
+      // activity must NOT auto-attach HR. The user taps
+      // "Attach Apple Health HR" on the activity detail if they want it.
     }
     renderAll();
   }
