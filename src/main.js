@@ -81,6 +81,9 @@ ctx.runTracker = register(createRunTracker(ctx));
 ctx.bodyTracker = register(createBodyTracker(ctx));
 register(createHealthService(ctx)).installHostHooks();
 
+// Foreground return only re-requests the GPS wake lock for a live
+// activity the user started. It must NEVER trigger Apple Health sync
+// (manual tap only, 2026-12-24 - battery).
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") ctx.runTracker.onVisible();
 });
