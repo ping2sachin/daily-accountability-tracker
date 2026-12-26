@@ -104,7 +104,10 @@ passwords in chat.
      catalogue with typical strengths (D3 IU, K2 MK-7 mcg, vitamin C,
      collagen g, omega-3 EPA/DHA mg, magnesium, B12 mcg, iron, calcium,
      zinc, multivitamin, whey/protein), strengths editable in Settings,
-     custom supplements addable; daily log counts into macro/micro totals
+     custom supplements addable; checklist grouped Morning/Lunch/Dinner/
+     Night via an editable schedule (generic example by default, same
+     supplement may repeat across slots, nothing auto-ticked); per-dose
+     strengths count into macro/micro totals
      labelled food vs supplement. Names/strengths never go to the buddy.
    - Analyse tab with Day | Week | Month | Body | Activity segmented tabs per SPEC.md
      (macro + vitamin + mineral bars vs RDA-ish references, food-vs-
