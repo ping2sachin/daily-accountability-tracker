@@ -1,6 +1,6 @@
 // Today view + checklist rendering (meal cards incl. photo snap, supplements checklist, lab-report nudge).
 import { MEALS } from "../models/constants.js";
-import { allSupplements } from "../models/supplements.js";
+import { allSupplements, groupedSupplementSchedule } from "../models/supplements.js";
 import { nextTestDue } from "../models/bloodwork.js";
 export function createTodayView(ctx) {
   const { $, addDays, buildSummary, changed, clamp01, completion, day, dishByName, esc, fmtLen, glRating, goals, lunchHasMain, lunchScore, mealHasFood, mealNutrition, mealPhotoSection, measurementDue, persist, prettyDate, renderDashboard, round, runCard, sanitizeCustomDishes, saveManualWeight, saveSettings, searchDishes, shortDate, streakAndWeek, syncMeasurementCheckbox, syncRunCheckbox, todayKey, waistHipRatio, weightSourceLabel } = ctx;
@@ -427,31 +427,55 @@ export function createTodayView(ctx) {
   function supplementsCard(d) {
     const logged = d.supplementLog || [];
     return itemCard("Supplements", true, logged.length ? 1 : d.supplements ? 1 : 0, () => {}, (body) => {
-      body.appendChild(noteEl("Tick what you took today — nutrients count into Analyse (labelled food vs supplement). Strengths are typical label values; edit them in Settings to match yours. Not medical advice."));
-      for (const def of allSupplements(ctx.state.settings)) {
-        const entry = logged.find((e) => e.id === def.id);
+      body.appendChild(noteEl("Tick what you took today, by time of day — per-dose strengths count into Analyse macro/micro totals (labelled food vs supplement). Example schedule with typical label strengths; edit strengths, times and entries in Settings to match yours. Nothing is auto-ticked. Not medical advice."));
+      const scheduledIds = new Set();
+      const rowFor = (def, slot) => {
+        const entry = slot
+          ? logged.find((e) => e.slotId === slot.entryId)
+          : logged.find((e) => e.id === def.id && !e.slotId);
         const row = document.createElement("div"); row.className = "supplement-row";
         const label = document.createElement("label"); label.className = "supplement-check";
         const box = document.createElement("input"); box.type = "checkbox"; box.checked = !!entry;
         box.onchange = () => {
+          const rest = slot
+            ? logged.filter((e) => e.slotId !== slot.entryId)
+            : logged.filter((e) => !(e.id === def.id && !e.slotId));
           d.supplementLog = box.checked
-            ? [...logged.filter((e) => e.id !== def.id), { id: def.id, name: def.name, qty: 1 }]
-            : logged.filter((e) => e.id !== def.id);
+            ? [...rest, { id: def.id, name: def.name, qty: 1,
+                           ...(slot ? { slotId: slot.entryId, timeOfDay: slot.timeOfDay } : {}) }]
+            : rest;
           d.supplements = d.supplementLog.length > 0;
           changed();
         };
         label.append(box, document.createTextNode(
-          ` ${def.name} — ${def.strength} ${def.unit} (${def.serving})`));
+          ` ${def.name} — ${def.strength} ${def.unit} (${def.serving})${slot?.note ? ` · ${slot.note}` : ""}`));
         row.appendChild(label);
         if (entry) row.appendChild(counterEl(entry.qty, 0.5, (v) => {
-          if (v < 0.5) { d.supplementLog = logged.filter((e) => e.id !== def.id); }
+          if (v < 0.5) d.supplementLog = logged.filter((e) => e !== entry);
           else entry.qty = v;
           d.supplements = d.supplementLog.length > 0;
           changed();
         }, (v) => `${v}×`, true));
-        body.appendChild(row);
+        return row;
+      };
+      for (const group of groupedSupplementSchedule(ctx.state.settings)) {
+        const head = document.createElement("h4"); head.className = "supplement-time-heading";
+        head.textContent = `${group.label} · ${group.hint}`;
+        body.appendChild(head);
+        for (const slot of group.entries) {
+          scheduledIds.add(slot.supplementId);
+          body.appendChild(rowFor(slot.def, slot));
+        }
       }
-    }, "daily checklist, optional");
+      // Anything not on the schedule (incl. legacy ticks) stays available.
+      const others = allSupplements(ctx.state.settings).filter((def) => !scheduledIds.has(def.id));
+      if (others.length) {
+        const head = document.createElement("h4"); head.className = "supplement-time-heading";
+        head.textContent = "Other supplements";
+        body.appendChild(head);
+        for (const def of others) body.appendChild(rowFor(def, null));
+      }
+    }, "daily checklist by time of day, optional");
   }
 
   // Blood-work nudge: private, never in the buddy summary. Shown when no
