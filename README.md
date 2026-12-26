@@ -116,7 +116,10 @@ person's copy is independent, which is exactly what keeps the data private.
   afterwards from Apple Health - never automatic; Claude/browser use manual HR entry), and
   locking the phone may pause GPS, so keep the screen on. Your route
   stays in your own sandbox/browser and is never sent to your buddy.
-- **Supplements checklist:** tick what you took each day — vitamin D3
+- **Supplements checklist, by time of day:** Morning / Lunch / Dinner /
+  Night groups (a generic example schedule ships by default — B12, D3+K2,
+  omega-3 twice, magnesium — editable/deletable in Settings, nothing
+  auto-ticked). Tick what you took each day — vitamin D3
   (IU), K2 MK-7 (mcg), vitamin C, collagen, omega-3 EPA/DHA, magnesium,
   B12, iron, calcium, zinc, multivitamin, whey/protein, plus your own
   custom supplements. Strengths start at typical label values and are
