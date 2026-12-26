@@ -1,6 +1,6 @@
 // Settings + static event binding controller (tabs, date, send, settings form, import/export, erase).
 import { DEFAULT_SETTINGS } from "../models/constants.js";
-import { allSupplements, sanitizeCustomSupplements } from "../models/supplements.js";
+import { allSupplements, sanitizeCustomSupplements, sanitizeSupplementSchedule, SUPPLEMENT_TIMES } from "../models/supplements.js";
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 import { sanitizeSupplementSuggestions } from "../models/supplement-suggestions.js";
 import { clearDayPhotos, entriesWithoutPhotos } from "../models/photos.js";
@@ -114,6 +114,7 @@ export function createSettingsController(ctx) {
       }
       root.appendChild(row);
     }
+    renderSupplementScheduleSettings(root);
     const addBtn = $("addCustomSupplementBtn");
     if (addBtn && !addBtn.dataset.bound) {
       addBtn.dataset.bound = "1";
@@ -136,6 +137,75 @@ export function createSettingsController(ctx) {
         fillSettingsForm(); renderAll();
       };
     }
+  }
+  // Schedule editor: time-of-day slots for the Today checklist. Entries
+  // are editable (time, note), deletable, and addable; the same supplement
+  // can sit in several slots. Strengths are edited in the list above.
+  function renderSupplementScheduleSettings(root) {
+    const schedule = sanitizeSupplementSchedule(ctx.state.settings.supplementSchedule);
+    ctx.state.settings.supplementSchedule = schedule;
+    const head = document.createElement("h4");
+    head.textContent = "Daily schedule (Morning / Lunch / Dinner / Night)";
+    root.appendChild(head);
+    const defs = allSupplements(ctx.state.settings);
+    const save = async () => {
+      try { await saveSettings(); } catch { /* applies this session */ }
+      fillSettingsForm(); renderAll();
+    };
+    for (const entry of schedule) {
+      const def = defs.find((d) => d.id === entry.supplementId);
+      const row = document.createElement("div"); row.className = "supplement-schedule-row";
+      const name = document.createElement("span");
+      name.textContent = def ? `${def.name} — ${def.strength} ${def.unit}` : entry.supplementId;
+      const time = document.createElement("select");
+      time.setAttribute("aria-label", `Time of day for ${name.textContent}`);
+      for (const t of SUPPLEMENT_TIMES) {
+        const opt = document.createElement("option");
+        opt.value = t.id; opt.textContent = t.label; opt.selected = t.id === entry.timeOfDay;
+        time.appendChild(opt);
+      }
+      time.onchange = () => { entry.timeOfDay = time.value; save(); };
+      const note = document.createElement("input");
+      note.type = "text"; note.value = entry.note; note.placeholder = "note (e.g. with food)";
+      note.setAttribute("aria-label", `Note for ${name.textContent}`);
+      note.onchange = () => { entry.note = note.value.trim().slice(0, 80); save(); };
+      const del = document.createElement("button");
+      del.type = "button"; del.className = "btn small ghost"; del.textContent = "Remove";
+      del.onclick = () => {
+        ctx.state.settings.supplementSchedule =
+          schedule.filter((e) => e.entryId !== entry.entryId);
+        save();
+      };
+      row.append(name, time, note, del);
+      root.appendChild(row);
+    }
+    const addRow = document.createElement("div"); addRow.className = "supplement-schedule-row";
+    const pick = document.createElement("select");
+    pick.setAttribute("aria-label", "Supplement to add to schedule");
+    for (const def of defs) {
+      const opt = document.createElement("option");
+      opt.value = def.id; opt.textContent = def.name;
+      pick.appendChild(opt);
+    }
+    const pickTime = document.createElement("select");
+    pickTime.setAttribute("aria-label", "Time of day for new schedule entry");
+    for (const t of SUPPLEMENT_TIMES) {
+      const opt = document.createElement("option");
+      opt.value = t.id; opt.textContent = t.label;
+      pickTime.appendChild(opt);
+    }
+    const add = document.createElement("button");
+    add.type = "button"; add.className = "btn small"; add.textContent = "Add to schedule";
+    add.onclick = () => {
+      ctx.state.settings.supplementSchedule = sanitizeSupplementSchedule([
+        ...schedule,
+        { entryId: `${pickTime.value}-${pick.value}-${Date.now()}`,
+          supplementId: pick.value, timeOfDay: pickTime.value, note: "" },
+      ]);
+      save();
+    };
+    addRow.append(pick, pickTime, add);
+    root.appendChild(addRow);
   }
   function readSettingsForm() {
     ctx.state.settings = { ...ctx.state.settings,
