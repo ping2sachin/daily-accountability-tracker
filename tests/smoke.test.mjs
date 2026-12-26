@@ -9,7 +9,9 @@ import { createScoring } from "../src/services/scoring.js";
 import { createNutrition } from "../src/services/nutrition.js";
 import { createSummaryService } from "../src/services/summary.js";
 import { SUPPLEMENT_CATALOG, allSupplements, supplementLogNutrition,
-         sanitizeCustomSupplements } from "../src/models/supplements.js";
+         sanitizeCustomSupplements, sanitizeSupplementSchedule,
+         groupedSupplementSchedule, DEFAULT_SUPPLEMENT_SCHEDULE }
+  from "../src/models/supplements.js";
 import { sanitizeBloodWork, nextTestDue, suggestedPanel, markerFlag,
          referenceRangeText, markerSeries, markerTrend,
          BLOOD_MARKERS } from "../src/models/bloodwork.js";
@@ -93,6 +95,31 @@ assert.equal(dn.total.vitD, dn.food.vitD + 2000, "total = food + supplements");
 assert.ok(dn.supplements.protein >= 10, "collagen counts into protein");
 assert.ok(supplementLogNutrition([{ id: "deleted-custom", name: "X", qty: 1 }], {}).vitD === undefined,
   "deleted custom supplement nutrients not invented");
+// --- Supplement schedule: time-of-day grouping, repeat slots, totals
+assert.deepEqual(sanitizeSupplementSchedule(undefined), DEFAULT_SUPPLEMENT_SCHEDULE,
+  "older saves get the generic example schedule");
+assert.deepEqual(sanitizeSupplementSchedule([]), [], "explicitly cleared schedule stays empty");
+const groups = groupedSupplementSchedule({});
+assert.deepEqual(groups.map((g) => g.id), ["morning", "lunch", "dinner", "night"],
+  "schedule groups in Morning/Lunch/Dinner/Night order");
+assert.deepEqual(groups.map((g) => g.entries.map((e) => e.supplementId)),
+  [["vitamin-b12"], ["vitamin-d3-k2", "omega-3"], ["omega-3"], ["magnesium"]],
+  "generic example schedule entries");
+assert.ok(!DEFAULT_SUPPLEMENT_SCHEDULE.some((e) => e.supplementId === "whey-protein"),
+  "whey not in the default schedule");
+const schedLog = DEFAULT_SUPPLEMENT_SCHEDULE.map((e) =>
+  ({ id: e.supplementId, name: e.supplementId, qty: e.supplementId === "magnesium" ? 2 : 1,
+     slotId: e.entryId, timeOfDay: e.timeOfDay }));
+const schedN = supplementLogNutrition(schedLog, {});
+assert.equal(schedN.b12, 1500, "scheduled B12 strength counted");
+assert.equal(schedN.vitD, 600, "scheduled D3 counted");
+assert.equal(schedN.vitK2, 55, "scheduled K2 counted");
+assert.equal(schedN.epa, 720, "omega-3 lunch+dinner EPA both counted");
+assert.equal(schedN.dha, 480, "omega-3 lunch+dinner DHA both counted");
+assert.equal(schedN.magnesium, 352, "magnesium x2 counted");
+assert.equal(schedN.kcal, 20, "omega-3 calories counted into macros");
+assert.equal(schedN.fat, 2, "omega-3 fat counted into macros");
+assert.deepEqual(supplementLogNutrition([], {}), {}, "nothing ticked counts nothing");
 // Summary: supplements tick only, no names/strengths, no blood work ever.
 const s2 = ctx.buildSummary();
 assert.match(s2, /Supplements/, "summary keeps supplements tick");
