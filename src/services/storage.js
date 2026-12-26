@@ -1,6 +1,6 @@
 // StorageAdapter implementations (Claude window.storage / localStorage / memory) + state load/persist.
 import { DEFAULT_SETTINGS } from "../models/constants.js";
-import { sanitizeCustomSupplements, sanitizeSupplementStrengths } from "../models/supplements.js";
+import { sanitizeCustomSupplements, sanitizeSupplementSchedule, sanitizeSupplementStrengths } from "../models/supplements.js";
 import { sanitizeBloodWork, emptyBloodWork } from "../models/bloodwork.js";
 import { sanitizeSupplementSuggestions } from "../models/supplement-suggestions.js";
 import { pruneMealPhotos } from "../models/photos.js";
@@ -92,6 +92,7 @@ export function createStorageService(ctx) {
       customDishes: sanitizeCustomDishes(raw.customDishes),
       supplementStrengths: sanitizeSupplementStrengths(raw.supplementStrengths),
       customSupplements: sanitizeCustomSupplements(raw.customSupplements),
+      supplementSchedule: sanitizeSupplementSchedule(raw.supplementSchedule),
       dishCorrections: Array.isArray(raw.dishCorrections)
         ? raw.dishCorrections.slice(0, 100).filter((c) => c && typeof c === "object")
             .map((c) => ({ entered: String(c.entered ?? "").slice(0, 80),
