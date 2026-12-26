@@ -79,8 +79,9 @@ chat instead — the result must be the same.
    nutrition for new dishes on this target (that learning loop is
    Muse-only; corrections are still recorded locally).
    **Supplements + micros + blood work are generic and included here:**
-   daily supplements checklist (typical strengths, editable, custom
-   addable; nutrients count into totals labelled food vs supplement;
+   daily supplements checklist grouped Morning/Lunch/Dinner/Night
+   (generic example schedule, editable; typical strengths, custom
+   addable; per-dose nutrients count into totals labelled food vs supplement;
    names/strengths never to the buddy), macro + vitamin + mineral bars
    vs RDA-ish references with "≥" gaps for unknown micros, and the
    dedicated Lab tab (private lab dashboard: overview, marker cards vs
