@@ -310,6 +310,8 @@ footer{text-align:center;padding:16px 0 8px}
 .supplement-check{display:flex;align-items:center;gap:8px;cursor:pointer}
 .supplement-check input{width:24px;height:24px;accent-color:var(--green-dark)}
 .supplement-row label input[type=number]{width:110px}
+.supplement-time-heading{margin:14px 0 2px;font-size:.95rem}
+.supplement-schedule-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--border)}
 .nutrient-head{margin:16px 0 2px;font-size:.95rem;color:var(--green-dark)}
 .blood-nudge{border-color:#f2d49b;background:#fdf6d8}
 .blood-flag{margin-left:6px;background:#fdf6d8;color:#92400e}
