@@ -3,6 +3,7 @@ export const DEFAULT_SETTINGS = {
   buddyWhatsapp: "", buddyEmail: "", customDishes: [], onboarded: false,
   supplementStrengths: {}, // { supplementId: strength } user-edited label strengths
   customSupplements: [],   // user-added supplements (src/models/supplements.js)
+  supplementSchedule: null, // null -> generic example schedule; [] = user cleared it
   dishCorrections: [],     // photo/manual dish corrections learned locally (never shared)
   milestoneNotifications: true, // Muse reads this to offer milestone check-ins
   includeMeasurementsInSummary: false, // consent: measurements in buddy summary ONLY if ticked
