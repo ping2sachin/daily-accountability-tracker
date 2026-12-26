@@ -409,17 +409,26 @@ high ≥ 20 (scaled by reference limit ÷ 100).
 
 Built-in catalogue (`src/models/supplements.js`) with **typical label
 strengths** (not dose recommendations): vitamin D3 (2000 IU), vitamin K2
-MK-7 (100 mcg), D3+K2 combined, vitamin C (500 mg), collagen peptides
-(10 g), omega-3 (600 mg EPA+DHA = 360 EPA + 240 DHA), magnesium (250 mg
-elemental), vitamin B12 (1000 mcg), iron (30 mg elemental), calcium
+MK-7 (100 mcg), D3+K2 combined (600 IU + 55 mcg), vitamin C (500 mg),
+collagen peptides (10 g), omega-3 (600 mg EPA+DHA = 360 EPA + 240 DHA),
+magnesium (176 mg elemental), vitamin B12 (1500 mcg), iron (30 mg
+elemental), calcium
 (500 mg elemental), zinc (15 mg elemental), multivitamin (1 tablet,
 typical broad label), whey/protein powder (24 g protein). Strengths are
 **editable per user** in Settings (`settings.supplementStrengths`;
 nutrients scale proportionally), and users can **add custom supplements**
 (name, strength, unit, main nutrient counted; `settings.customSupplements`,
-deletable). The Today **daily supplement checklist** logs servings per day
-(`day.supplementLog: [{id, name, qty}]`, 0.5 steps; the legacy
-`day.supplements` tick is derived). Supplement nutrients **count into the
+deletable). The Today **daily supplement checklist is grouped by time of
+day** — Morning / Lunch / Dinner / Night (`settings.supplementSchedule`;
+a generic example schedule ships by default: B12 morning, D3+K2 and
+omega-3 at lunch, omega-3 again at dinner, magnesium at night — editable,
+deletable and addable in Settings, nothing auto-ticked, not a
+recommendation). The same supplement may occupy several slots; each
+ticked slot counts its per-dose nutrients. Servings log per day
+(`day.supplementLog: [{id, name, qty, slotId?, timeOfDay?}]`, 0.5 steps;
+legacy entries without a slot still count; the legacy `day.supplements`
+tick is derived). Unscheduled catalogue items remain under "Other
+supplements". Supplement nutrients **count into the
 same macro/micro day totals** as food (collagen/whey into protein, omega-3
 into EPA/DHA and fat, etc.), always **labelled by source** in Analyse
 ("food X + supplements Y"). A deleted custom supplement's past log entries
