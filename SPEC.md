@@ -372,7 +372,12 @@ high ≥ 20 (scaled by reference limit ÷ 100).
   calcium, magnesium, zinc, potassium, sodium inverted, omega-3 EPA+DHA,
   caffeine inverted) — each bar labelled with its **food vs supplement**
   source split and "≥" when some foods have unknown values, with macro
-  split; per-meal table (kcal, protein, carbs, fat, fibre, GL) and
+  split; a **Sources** card on the same Day page showing which logged
+  food or supplement contributed each macro/micro - top 3 contributors per
+  nutrient with amount and percentage of the day total, then an all-items
+  table (meal/time, servings, macros and micros per item; contributions
+  sum back to the day totals, unknown food micros stay "≥" gaps, a deleted
+  custom supplement shows nutrients unknown); per-meal table (kcal, protein, carbs, fat, fibre, GL) and
   micros-per-meal table (iron, calcium, magnesium, zinc, vit C, vit D,
   B12), both with day totals; estimated
   sugar/insulin curve 06:00–24:00, each meal peaking ~50 minutes after its
