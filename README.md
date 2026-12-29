@@ -135,7 +135,9 @@ person's copy is independent, which is exactly what keeps the data private.
   calcium, magnesium, zinc, potassium, sodium; omega-3 EPA+DHA) vs
   RDA-ish references for an average Indian man/woman, each labelled
   food vs supplement, with "≥" partial-estimate gaps where a food's value
-  is unknown rather than invented. Plus food-first supplement ideas,
+  is unknown rather than invented. The Day page also has a **Sources**
+  view: which food or supplement contributed each macro/micro (top
+  contributors with percentages, plus every logged item). Plus food-first supplement ideas,
   estimated sugar/insulin (glycemic-load) curve, and an
   **Analyse with Muse** per period (native analysis in your Muse copy;
   Analyse with Claude in the Claude artifact — no copy-paste).
