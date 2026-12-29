@@ -2,7 +2,7 @@
 // controllers). Lab reports live on the top-level Lab tab, not here.
 import { MEALS, REFERENCES } from "../models/constants.js";
 export function createAnalyseView(ctx) {
-  const { $, NUTRIENTS, addDays, aiPrompt, barRow, bindBodyAnalysis, bindRunAnalysis, completion, day, dayNutrition, esc, glCurveSvg, glRating, goals, lunchHasMain, measurementsSummaryText, prettyDate, renderAll, renderBodyAnalysis, renderRunAnalysis, round, runsSummaryText, storage, streakAndWeek, todayKey, weightTrendSvg, zeroNutrition } = ctx;
+  const { $, NUTRIENTS, addDays, aiPrompt, barRow, bindBodyAnalysis, bindRunAnalysis, completion, day, dayNutrition, dayNutritionSources, esc, glCurveSvg, glRating, goals, lunchHasMain, measurementsSummaryText, prettyDate, renderAll, renderBodyAnalysis, renderRunAnalysis, round, runsSummaryText, storage, streakAndWeek, todayKey, weightTrendSvg, zeroNutrition } = ctx;
   // Day | Week | Month analysis. All figures are rough food-based estimates.
   // Averages count only days with logged food (kcal > 0); completion averages
   // count days that have an entry. Unlogged days are shown, never invented.
@@ -74,6 +74,72 @@ export function createAnalyseView(ctx) {
       + (n.collagen > 0 ? `<p class="muted small-text">Collagen: ${round(n.collagen, 1)} g (no daily reference; counted in protein).</p>` : "")
       + bar("Caffeine", "caffeine", "mg", true)
       + `<p class="muted small-text">Bars vs RDA-ish daily references for an ${refLabel()} — rough estimates, not personal targets. ≥ means some logged foods have unknown values, so the true total is higher (gap shown, not invented).</p>`;
+  }
+
+  // Sources view (same Analyse Day page): which logged food or supplement
+  // contributed each macro/micro, ranked, plus the full per-item table.
+  // Contributions come from dayNutritionSources, so they sum to the totals
+  // in the bars above; unknown food micros stay gaps, never invented.
+  const SOURCE_NUTRIENTS = [
+    ["kcal", "Calories", "kcal"], ["protein", "Protein", "g"],
+    ["carbs", "Carbs", "g"], ["fat", "Fat", "g"], ["fibre", "Fibre", "g"],
+    ["vitD", "Vitamin D", "IU"], ["vitK2", "Vitamin K2", "mcg"],
+    ["vitC", "Vitamin C", "mg"], ["b12", "Vitamin B12", "mcg"],
+    ["b6", "Vitamin B6", "mg"], ["folate", "Folate", "mcg"],
+    ["vitA", "Vitamin A", "mcg"], ["vitE", "Vitamin E", "mg"],
+    ["iron", "Iron", "mg"], ["calcium", "Calcium", "mg"],
+    ["magnesium", "Magnesium", "mg"], ["zinc", "Zinc", "mg"],
+    ["potassium", "Potassium", "mg"], ["sodium", "Sodium", "mg"],
+    ["epaDha", "Omega-3 EPA+DHA", "mg"], ["collagen", "Collagen", "g"],
+    ["caffeine", "Caffeine", "mg"],
+  ];
+  const sourceValue = (item, k) => k === "epaDha"
+    ? (item.nutrition.epa || 0) + (item.nutrition.dha || 0)
+    : item.nutrition[k] || 0;
+  const fmtSource = (v) => round(v, v < 10 && v % 1 ? 1 : 0);
+  function sourcesCard(d, total) {
+    const items = dayNutritionSources(d);
+    if (!items.length)
+      return `<div class="card"><h2>Sources</h2>
+        <p class="muted">Log food or tick supplements and this shows exactly
+        which item contributed each macro and micro.</p></div>`;
+    const byNutrient = SOURCE_NUTRIENTS.map(([k, label, unit]) => {
+      const dayTotal = k === "epaDha" ? (total.epa || 0) + (total.dha || 0) : total[k] || 0;
+      if (!(dayTotal > 0)) return "";
+      const top = items.map((item) => ({ item, value: sourceValue(item, k) }))
+        .filter((x) => x.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
+      if (!top.length) return "";
+      const gap = (total._unknown || []).includes(k)
+        || (k === "epaDha" && ((total._unknown || []).includes("epa")
+                              || (total._unknown || []).includes("dha")));
+      return `<div class="source-nutrient"><strong>${label}</strong>
+        <span class="muted">${gap ? "≥" : ""}${fmtSource(dayTotal)} ${unit}</span>
+        <ul class="source-list">${top.map(({ item, value }) =>
+          `<li>${esc(item.name)} <span class="source-kind ${item.kind}">${item.kind}</span>
+           - ${fmtSource(value)} ${unit} (${Math.round(value / dayTotal * 100)}%)</li>`).join("")}
+        </ul></div>`;
+    }).join("");
+    const microText = (item) => SOURCE_NUTRIENTS.slice(5)
+      .map(([k, label, unit]) => [label, sourceValue(item, k), unit])
+      .filter(([, v]) => v > 0)
+      .map(([label, v, unit]) => `${label} ${fmtSource(v)}${unit}`).join(" · ");
+    const rows = [...items].sort((a, b) => (b.nutrition.kcal || 0) - (a.nutrition.kcal || 0))
+      .map((item) => `<tr><td><strong>${esc(item.name)}</strong>
+          <span class="source-kind ${item.kind}">${item.kind}</span>
+          <div class="muted small-text">${esc(item.detail || "")}${item.unknown
+            ? " · nutrients unknown (definition deleted)" : ""}</div>
+          ${microText(item) ? `<div class="muted small-text">${esc(microText(item))}</div>` : ""}</td>
+        ${["kcal", "protein", "carbs", "fat", "fibre"].map((k) =>
+          `<td>${fmtSource(item.nutrition[k] || 0)}</td>`).join("")}</tr>`).join("");
+    return `<div class="card"><h2>Sources - what contributed what</h2>
+      <p class="muted">Top contributors per nutrient, then every logged item.
+      Percentages are of the day total above; rough estimates, and ≥ means
+      some foods have unknown values for that nutrient.</p>
+      <div class="source-grid">${byNutrient}</div>
+      <h3 class="nutrient-head">All items</h3>
+      <div class="table-wrap"><table><tr><th>Source</th><th>kcal</th>
+        <th>Protein g</th><th>Carbs g</th><th>Fat g</th><th>Fibre g</th></tr>
+        ${rows}</table></div></div>`;
   }
   function statCards(cards) {
     return `<div class="stat-grid">${cards.map(([v, l]) =>
@@ -234,6 +300,7 @@ export function createAnalyseView(ctx) {
       <p class="muted">Estimated glycemic load: <strong>${round(total.gl, 1)}</strong>
         (typical daily guide ~${ref.glLimit}). Rough food-based estimate, not a measurement.</p>
     </div>
+    ${sourcesCard(d, total)}
     <div class="card"><h2>Per-meal nutrition</h2>
       ${mealTable(["kcal", "protein", "carbs", "fat", "fibre", "gl"],
                   ["kcal", "Protein g", "Carbs g", "Fat g", "Fibre g", "GL"])}
@@ -460,5 +527,5 @@ export function createAnalyseView(ctx) {
       b.onclick = () => { ctx.state.selectedDate = b.dataset.heatDay; ctx.state.analysisTab = "day"; renderAll(); };
     });
   }
-  return { analysisRows, avgNutrition, nutrientBars, statCards, miniBarsSvg, weightChange, supplementIdeasCard, analyseButton, runAnalysis, bindAnalyseButtons, dayInsights, renderDayAnalysis, renderWeekAnalysis, renderMonthAnalysis, analysisPrompt, renderDashboard, refFor, refLabel, shortDate, monthLabel, avgOf, emptyState, analysePlatform, analyseName };
+  return { analysisRows, avgNutrition, nutrientBars, sourcesCard, statCards, miniBarsSvg, weightChange, supplementIdeasCard, analyseButton, runAnalysis, bindAnalyseButtons, dayInsights, renderDayAnalysis, renderWeekAnalysis, renderMonthAnalysis, analysisPrompt, renderDashboard, refFor, refLabel, shortDate, monthLabel, avgOf, emptyState, analysePlatform, analyseName };
 }
