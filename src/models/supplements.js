@@ -176,15 +176,29 @@ export function sanitizeSupplementLog(raw) {
   return out;
 }
 
+// Per-entry supplement contributions for the Analyse Sources view. A deleted
+// custom def stays readable with unknown nutrients, never invented values.
+export function supplementLogItems(log, settings) {
+  const defs = new Map(allSupplements(settings).map((s) => [s.id, s]));
+  const timeLabel = Object.fromEntries(SUPPLEMENT_TIMES.map((t) => [t.id, t.label]));
+  return sanitizeSupplementLog(log).map((entry) => {
+    const def = defs.get(entry.id);
+    const nutrition = {};
+    if (def) for (const [k, v] of Object.entries(def.nutrients))
+      nutrition[k] = v * entry.qty;
+    return { kind: "supplement", id: entry.id, name: entry.name,
+             detail: [timeLabel[entry.timeOfDay], `${entry.qty} serving${entry.qty === 1 ? "" : "s"}`]
+               .filter(Boolean).join(" · "),
+             qty: entry.qty, timeOfDay: entry.timeOfDay || null,
+             nutrition, unknown: !def };
+  });
+}
+
 // Nutrients contributed by a day's supplement log, keyed like food nutrition.
 export function supplementLogNutrition(log, settings) {
   const total = {};
-  const defs = new Map(allSupplements(settings).map((s) => [s.id, s]));
-  for (const entry of sanitizeSupplementLog(log)) {
-    const def = defs.get(entry.id);
-    if (!def) continue; // deleted custom def: log stays readable, nutrients unknown (not invented)
-    for (const [k, v] of Object.entries(def.nutrients))
-      total[k] = (total[k] || 0) + v * entry.qty;
-  }
+  for (const item of supplementLogItems(log, settings))
+    for (const [k, v] of Object.entries(item.nutrition))
+      total[k] = (total[k] || 0) + v;
   return total;
 }
