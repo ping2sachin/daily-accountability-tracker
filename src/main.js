@@ -27,7 +27,7 @@ const ctx = { state: null };
 // whichever module registered the real implementation.
 const LATE = ["renderAll","renderDashboard","renderChecklist","changed","persist",
   "scheduleSave","loadState","saveSettings","buildSummary","weeklySummary","csvExport",
-  "aiPrompt","completion","streakAndWeek","dayNutrition","mealNutrition","dishByName",
+  "aiPrompt","completion","streakAndWeek","dayNutrition","dayNutritionSources","mealNutrition","dishByName",
   "searchDishes","allDishes","sanitizeCustomDishes","sanitizeDay","sanitizeSettings",
   "getDay","day","goals","statCards","analyseButton","emptyState","shortDate",
   "syncMeasurementCheckbox","syncRunCheckbox","fillSettingsForm","bindStaticEvents",
