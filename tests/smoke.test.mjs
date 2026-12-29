@@ -8,7 +8,7 @@ import { createDishRepository } from "../src/services/dish-repository.js";
 import { createScoring } from "../src/services/scoring.js";
 import { createNutrition } from "../src/services/nutrition.js";
 import { createSummaryService } from "../src/services/summary.js";
-import { SUPPLEMENT_CATALOG, allSupplements, supplementLogNutrition,
+import { SUPPLEMENT_CATALOG, allSupplements, supplementLogItems, supplementLogNutrition,
          sanitizeCustomSupplements, sanitizeSupplementSchedule,
          groupedSupplementSchedule, DEFAULT_SUPPLEMENT_SCHEDULE }
   from "../src/models/supplements.js";
@@ -20,6 +20,7 @@ import { buildSuggestionRequest, sanitizeSupplementSuggestions, suggestionPrompt
 import { readFileSync } from "node:fs";
 import { dishNutrition } from "../src/models/dishes.js";
 import { createPhotoController } from "../src/controllers/photo.js";
+import { createAnalyseView } from "../src/views/analyse.js";
 import { ACTIVITY_TYPES, ACTIVITY_DEFS, activitySummaryOptIns,
          estimateActivityCalories, isGpsJump, sanitizeActivity,
          sanitizeActivities, syncDayWorkoutFromActivities,
@@ -120,6 +121,62 @@ assert.equal(schedN.magnesium, 352, "magnesium x2 counted");
 assert.equal(schedN.kcal, 20, "omega-3 calories counted into macros");
 assert.equal(schedN.fat, 2, "omega-3 fat counted into macros");
 assert.deepEqual(supplementLogNutrition([], {}), {}, "nothing ticked counts nothing");
+// --- Sources view: per-item contributions sum back to day totals
+{
+  const sd = ctx.getDay("2027-01-05");
+  sd.meals.breakfast.dishes.push({ name: "Idli", servings: 2 });
+  sd.meals.lunch.chips.push("Sautéed vegetables");
+  sd.airFriedVeggies = true;
+  sd.meals.lunch.rotis = 2; sd.meals.lunch.katoris = 1;
+  sd.neuroMints = 1;
+  sd.supplementLog = [
+    { id: "vitamin-d3-k2", name: "Vitamin D3 + K2 (MK-7)", qty: 1, timeOfDay: "lunch" },
+    { id: "omega-3", name: "Omega-3 (fish/algal oil)", qty: 1, timeOfDay: "lunch" },
+    { id: "omega-3", name: "Omega-3 (fish/algal oil)", qty: 1, timeOfDay: "dinner" },
+    { id: "deleted-custom", name: "Old custom", qty: 1 },
+  ];
+  const sources = ctx.dayNutritionSources(sd);
+  const totals = ctx.dayNutrition(sd).total;
+  for (const k of ctx.NUTRIENTS) {
+    const sum = sources.reduce((s, x) => s + (x.nutrition[k] || 0), 0);
+    assert.ok(Math.abs(sum - totals[k]) < 1e-6,
+      `sources sum to day total for ${k}`);
+  }
+  const idliSrc = sources.find((x) => x.name === "Idli");
+  assert.equal(idliSrc.kind, "food", "food source labelled food");
+  assert.match(idliSrc.detail, /Breakfast/, "food source shows meal");
+  assert.equal(sources.filter((x) => x.name === "Air fried vegetables").length, 1,
+    "air-fried veggies appear once in sources");
+  const omega = sources.filter((x) => x.id === "omega-3");
+  assert.equal(omega.length, 2, "omega-3 lunch and dinner are separate sources");
+  assert.equal(omega[0].nutrition.epa, 360, "per-dose EPA in sources");
+  const d3k2 = sources.find((x) => x.id === "vitamin-d3-k2");
+  assert.equal(d3k2.nutrition.vitD, 600, "D3 source contribution");
+  assert.equal(d3k2.nutrition.vitK2, 55, "K2 source contribution");
+  const deleted = sources.find((x) => x.id === "deleted-custom");
+  assert.equal(deleted.unknown, true, "deleted custom supplement flagged unknown");
+  assert.equal(deleted.nutrition.kcal, 0, "deleted custom nutrients not invented");
+  assert.ok(sources.some((x) => x.name === "Neuro mints"), "neuro mints in sources");
+  assert.equal(supplementLogItems(sd.supplementLog, {}).length, 4,
+    "supplementLogItems keeps every entry");
+  // Rendered card: top contributors + all-items table, same Analyse page.
+  const viewCtx = { ...ctx, $: () => null, barRow: () => "",
+    bindBodyAnalysis: () => {}, bindRunAnalysis: () => {},
+    glCurveSvg: () => "", weightTrendSvg: () => "",
+    measurementsSummaryText: () => "", runsSummaryText: () => "",
+    renderBodyAnalysis: () => "", renderRunAnalysis: () => "",
+    renderAll: () => {}, aiPrompt: () => "" };
+  Object.assign(viewCtx, createAnalyseView(viewCtx));
+  const card = viewCtx.sourcesCard(sd, totals);
+  assert.match(card, /Sources - what contributed what/, "sources card renders");
+  assert.match(card, /Vitamin D[\s\S]*Vitamin D3 \+ K2/, "vitamin D contributor named");
+  assert.match(card, /Omega-3 EPA\+DHA/, "EPA+DHA contributors shown");
+  assert.match(card, /All items/, "all-items table shown");
+  assert.match(card, /Idli/, "food item listed");
+  assert.match(card, /nutrients unknown \(definition deleted\)/,
+    "deleted supplement explained, not invented");
+  assert.doesNotMatch(card, /coach/i, "buddy terminology in sources");
+}
 // Summary: supplements tick only, no names/strengths, no blood work ever.
 const s2 = ctx.buildSummary();
 assert.match(s2, /Supplements/, "summary keeps supplements tick");
@@ -634,6 +691,8 @@ assert.match(indexHtml, /data-analysis-tab="run"[^>]*>Activity</, "Analyse tab l
       "claude bundle includes Lab controller");
     assert.match(bundle, /ACTIVITY_DEFS/, "claude bundle includes activity model");
     assert.match(bundle, /data-activity-type/, "claude bundle includes activity picker");
+    assert.match(bundle, /Sources - what contributed what/,
+      "claude bundle includes sources view");
   } catch (err) {
     if (err.code !== "ENOENT") throw err; // python3 absent: build untestable
   }
